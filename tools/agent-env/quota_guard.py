@@ -7,7 +7,8 @@ import hashlib
 import json
 import math
 import os
-import signal
+import stat
+import subprocess
 import struct
 import sys
 import tempfile
@@ -17,8 +18,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_PERCENT = 5
-POLL_SECONDS = 10
 RPC_TIMEOUT = 8
+EVENT_TIMEOUT = 24
+HOOK_EVENTS = ("UserPromptSubmit", "PreToolUse", "PostToolUse", "PostModelRequest")
 MAX_MESSAGE = 16 * 1024 * 1024
 HOOK_COMMAND = '"$HOME/.local/bin/codex-guard" --hook'
 
@@ -80,14 +82,14 @@ def register_hooks(home):
         config = {}
     hooks = config.setdefault("hooks", {})
     changed = False
-    for event in ("UserPromptSubmit", "PreToolUse"):
+    for event in HOOK_EVENTS:
         groups = hooks.setdefault(event, [])
         if any(hook.get("command") == HOOK_COMMAND
                for group in groups for hook in group.get("hooks", [])):
             continue
         group = {"hooks": [{"type": "command", "command": HOOK_COMMAND,
                            "timeout": 30, "statusMessage": "Checking Codex quota"}]}
-        if event == "PreToolUse":
+        if event in ("PreToolUse", "PostToolUse"):
             group["matcher"] = ".*"
         groups.append(group)
         changed = True
@@ -161,48 +163,6 @@ class Rpc:
             "name": "lyghtkit_quota_guard", "title": "LyghtKit Quota Guard", "version": "1.0.0",
         }})
         await self.send({"method": "initialized"})
-
-
-async def stop_process(process, group=False):
-    if process is None or process.returncode is not None:
-        return
-    def send(sig):
-        with suppress(ProcessLookupError):
-            if group:
-                os.killpg(process.pid, sig)
-            else:
-                process.send_signal(sig)
-    send(signal.SIGTERM)
-    try:
-        await asyncio.wait_for(process.wait(), 2)
-    except TimeoutError:
-        send(signal.SIGKILL)
-        await process.wait()
-
-
-async def query_quota():
-    process = await asyncio.create_subprocess_exec(
-        "codex", "app-server", "--listen", "stdio://", start_new_session=True,
-        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL, limit=MAX_MESSAGE,
-    )
-    async def send(message):
-        process.stdin.write(json.dumps(message).encode() + b"\n")
-        await process.stdin.drain()
-
-    async def receive():
-        line = await process.stdout.readline()
-        if not line:
-            raise RuntimeError("App Server disconnected")
-        return json.loads(line)
-
-    try:
-        rpc = Rpc(send, receive)
-        await rpc.initialize()
-        return five_hour_window(await rpc.request("account/rateLimits/read"))
-    finally:
-        process.stdin.close()
-        await stop_process(process, group=True)
 
 
 class UnixWebSocket:
@@ -279,18 +239,17 @@ class UnixWebSocket:
             fragmented = True
 
 
+
 @asynccontextmanager
-async def connect_server(server, path):
-    for _ in range(50):
-        if server.returncode is not None:
-            raise RuntimeError("Guarded App Server failed to start")
-        try:
-            reader, writer = await asyncio.open_unix_connection(path, limit=MAX_MESSAGE)
-            break
-        except (FileNotFoundError, ConnectionRefusedError):
-            await asyncio.sleep(0.2)
-    else:
-        raise RuntimeError("Could not connect to guarded App Server")
+async def connect_daemon(home):
+    # Connect only to the already-running local Codex daemon. Never start one.
+    path = (home / "app-server-control" / "app-server-control.sock").resolve(strict=True)
+    info = path.stat()
+    if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+        raise RuntimeError("Invalid Codex daemon socket")
+    reader, writer = await asyncio.wait_for(
+        asyncio.open_unix_connection(str(path), limit=MAX_MESSAGE), RPC_TIMEOUT,
+    )
     try:
         transport = UnixWebSocket(reader, writer)
         await asyncio.wait_for(transport.upgrade(), RPC_TIMEOUT)
@@ -303,102 +262,77 @@ async def connect_server(server, path):
             await asyncio.wait_for(writer.wait_closed(), 1)
 
 
-async def interrupt_active(rpc):
-    cursor = None
-    while True:
-        loaded = await rpc.request("thread/loaded/list", {"cursor": cursor} if cursor else {})
-        for thread_id in loaded["data"]:
-            params = {"threadId": thread_id}
-            thread = (await rpc.request("thread/read", params))["thread"]
-            if (thread.get("status") or {}).get("type") != "active":
-                continue
-            turns = (await rpc.request("thread/turns/list", {
-                **params, "limit": 1, "sortDirection": "desc", "itemsView": "notLoaded",
-            }))["data"]
-            turn = next((item for item in turns if item.get("status") == "inProgress"), None)
-            if turn is None:
-                thread = (await rpc.request("thread/read", {**params, "includeTurns": True}))["thread"]
-                if (thread.get("status") or {}).get("type") != "active":
-                    continue
-                turn = next((item for item in thread.get("turns", [])
-                             if item.get("status") == "inProgress"), None)
-            if not turn or not turn.get("id"):
-                raise RuntimeError("Cannot identify an active turn; stopping guarded session")
-            try:
-                await rpc.request("turn/interrupt", {**params, "turnId": turn["id"]})
-            except RuntimeError:
-                thread = (await rpc.request("thread/read", params))["thread"]
-                if (thread.get("status") or {}).get("type") == "active":
-                    raise
-        cursor = loaded.get("nextCursor")
-        if not cursor:
-            return
+async def query_quota(home, session_id=None):
+    async with asyncio.timeout(EVENT_TIMEOUT):
+        async with connect_daemon(home) as rpc:
+            if session_id is not None:
+                # Do not use the account of an unrelated daemon for a standalone CLI.
+                thread = (await rpc.request("thread/read", {"threadId": session_id}))["thread"]
+                if (thread.get("id") != session_id or
+                        (thread.get("status") or {}).get("type") not in ("idle", "active")):
+                    raise RuntimeError("Session not loaded by Codex daemon")
+            return five_hour_window(await rpc.request("account/rateLimits/read"))
 
 
-async def check_quota(rpc, home):
-    minimum = read_threshold(home)
-    window = five_hour_window(await rpc.request("account/rateLimits/read"))
-    return blocking_reason(window, minimum)
+async def interrupt_turn(home, thread_id, turn_id):
+    if not thread_id or not turn_id:
+        raise ValueError("Exact thread and turn IDs are required")
+    async with asyncio.timeout(EVENT_TIMEOUT):
+        async with connect_daemon(home) as rpc:
+            await rpc.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id})
 
 
-async def monitor(rpc, home):
-    reported = None
-    while True:
-        reason = await check_quota(rpc, home)
-        if reason:
-            if reason != reported:
-                print("\n" + reason + " Interrupting active turns.", file=sys.stderr)
-            await interrupt_active(rpc)
-        reported = reason
-        await asyncio.sleep(POLL_SECONDS)
-
-
-async def launch(args, home):
-    if args and args[0] in ("exec", "e"):
-        raise ValueError("codex-guard supports interactive sessions only")
-    if any(arg.split("=", 1)[0] in ("--remote", "--remote-auth-token-env") for arg in args):
-        raise ValueError("codex-guard owns the remote connection")
-
-    # The temporary directory is mode 0700; no socket is exposed over TCP.
-    with tempfile.TemporaryDirectory(prefix="cg-") as directory:
-        path = str(Path(directory) / "s")
-        if len(os.fsencode(path)) >= 104:
-            raise ValueError("Temporary directory path too long for Unix socket; set TMPDIR to a shorter path")
-        url = f"unix://{path}"
-        server = await asyncio.create_subprocess_exec(
-            "codex", "app-server", "--listen", url, start_new_session=True,
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        tui = None
-        tasks = []
-        try:
-            async with connect_server(server, path) as rpc:
-                reason = await check_quota(rpc, home)
-                if reason:
-                    raise RuntimeError(reason)
-                tui = await asyncio.create_subprocess_exec("codex", "--remote", url, *args)
-                tasks = [asyncio.create_task(tui.wait()), asyncio.create_task(monitor(rpc, home))]
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                if tasks[1] in done:
-                    tasks[1].result()
-                return tasks[0].result()
-        finally:
-            for task in tasks:
-                task.cancel()
-            if tasks:
-                await asyncio.gather(*tasks, return_exceptions=True)
-            await stop_process(tui)
-            await stop_process(server, group=True)
-
-
-async def hook_result(home):
+def schedule_interrupt(payload):
+    # A synchronous interrupt waits for the target turn to finish; the turn
+    # itself may be waiting for this hook. A detached one-shot worker avoids
+    # that dependency, and exact IDs prevent cancelling a later/unrelated turn.
+    thread_id = payload.get("agent_id") or payload.get("session_id")
+    turn_id = payload.get("turn_id")
+    if not all(isinstance(value, str) and value for value in (thread_id, turn_id)):
+        return False
     try:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "--interrupt", thread_id, turn_id],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return False
+    return True
+
+
+def record_interrupt_failure(home):
+    # No hook payload, authentication data, or raw server responses in logs.
+    with suppress(OSError):
+        with (home / "quota-guard.log").open("a", encoding="utf-8") as stream:
+            stream.write(f"{datetime.now(timezone.utc).isoformat()} Turn interruption not confirmed.\n")
+
+
+async def hook_result(home, payload):
+    event = payload.get("hook_event_name")
+    if event not in HOOK_EVENTS:
+        return {"decision": "block", "reason": "[Quota Guard] Unknown hook event."}
+    if event == "PostModelRequest" and payload.get("status") == "cancelled":
+        return {}
+    try:
+        session_id = payload["session_id"]
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("Missing session ID")
         minimum = read_threshold(home)
-        reason = blocking_reason(await query_quota(), minimum)
-        return {"decision": "block", "reason": reason} if reason else {}
+        reason = blocking_reason(await query_quota(home, session_id), minimum)
     except Exception:
-        return {"decision": "block", "reason": "[Quota Guard] Cannot verify configuration or 5h quota. Request blocked."}
+        reason = "[Quota Guard] Cannot verify configuration or 5h quota. Request blocked."
+    if not reason:
+        return {}
+    if event != "UserPromptSubmit":
+        if not schedule_interrupt(payload):
+            record_interrupt_failure(home)
+            reason += " Turn interruption unavailable."
+    if event == "PostModelRequest":
+        # Model request hooks have diagnostic output only.
+        print(reason, file=sys.stderr)
+        return {}
+    return {"decision": "block", "reason": reason}
 
 
 async def main(args):
@@ -407,22 +341,33 @@ async def main(args):
         register(home)
         return 0
     if args == ["--hook"]:
-        sys.stdin.read()
-        result = {} if os.environ.get("LYGHTKIT_QUOTA_GUARD") == "0" else await hook_result(home)
+        raw = sys.stdin.read()
+        if os.environ.get("LYGHTKIT_QUOTA_GUARD") == "0":
+            result = {}
+        else:
+            try:
+                payload = json.loads(raw)
+                if not isinstance(payload, dict):
+                    raise ValueError("Invalid hook input")
+            except ValueError:
+                payload = {}
+            result = await hook_result(home, payload)
         print(json.dumps(result))
         return 0
     if args == ["--status"]:
         minimum = read_threshold(home)
-        window = await query_quota()
+        window = await query_quota(home)
         print(json.dumps({**window, "min_remaining_percent": minimum}))
         return 2 if blocking_reason(window, minimum) else 0
-    if os.environ.get("LYGHTKIT_QUOTA_GUARD") == "0":
-        raise RuntimeError("Quota Guard disabled; use codex directly")
-    loop = asyncio.get_running_loop()
-    task = asyncio.current_task()
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        loop.add_signal_handler(sig, task.cancel)
-    return await launch(args, home)
+    if len(args) == 3 and args[0] == "--interrupt":
+        try:
+            await interrupt_turn(home, args[1], args[2])
+        except Exception:
+            record_interrupt_failure(home)
+            return 1
+        return 0
+    print("Usage: codex-guard --status | --register | --hook", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
@@ -430,8 +375,6 @@ if __name__ == "__main__":
         sys.exit(asyncio.run(main(sys.argv[1:])))
     except (KeyboardInterrupt, asyncio.CancelledError):
         sys.exit(130)
-    except Exception as error:
-        # No raw configuration or server response contents in diagnostics.
-        print("[Quota Guard] " + (str(error) if isinstance(error, RuntimeError) else
-                                  "Cannot read configuration or communicate with Codex."), file=sys.stderr)
+    except Exception:
+        print("[Quota Guard] Cannot read configuration or communicate with Codex.", file=sys.stderr)
         sys.exit(1)

@@ -4,8 +4,9 @@ import hashlib
 import json
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import quota_guard as guard
 
@@ -38,22 +39,68 @@ class QuotaGuardTest(unittest.TestCase):
             guard.register(home)
             self.assertEqual((config.read_bytes(), hooks.read_bytes()), saved)
             self.assertEqual(guard.read_threshold(home), 10)
-            self.assertEqual(json.loads(saved[1])["hooks"]["PreToolUse"][0], old_hook)
+            registered = json.loads(saved[1])["hooks"]
+            self.assertEqual(registered["PreToolUse"][0], old_hook)
+            for event in guard.HOOK_EVENTS:
+                group = registered[event][-1]
+                self.assertEqual(group["hooks"][0]["command"], guard.HOOK_COMMAND)
+                self.assertEqual(group.get("matcher"), ".*" if event in ("PreToolUse", "PostToolUse") else None)
             config.write_text("[quota]\nmin_remaining_percent = -1\n")
             with self.assertRaises(ValueError):
                 guard.read_threshold(home)
 
-    def test_interrupt_active_turn(self):
+    def test_event_policy(self):
+        async def run(home):
+            payload = {"session_id": "thread", "turn_id": "turn"}
+            for event in guard.HOOK_EVENTS:
+                event_payload = dict(payload, hook_event_name=event)
+                for remaining in (6, 5, 4, None):
+                    query = AsyncMock(return_value={"remaining": remaining})
+                    if remaining is None:
+                        query.side_effect = OSError("daemon unavailable")
+                    with patch.object(guard, "query_quota", query), \
+                            patch.object(guard.subprocess, "Popen") as launch:
+                        result = await guard.hook_result(home, event_payload)
+                        query.assert_awaited_once_with(home, "thread")
+                        blocked = remaining is None or remaining <= 5
+                        self.assertEqual(result.get("decision") == "block",
+                                         blocked and event != "PostModelRequest")
+                        self.assertEqual(launch.called, blocked and event != "UserPromptSubmit")
+                        if launch.called:
+                            self.assertEqual(launch.call_args.args[0][-3:], ["--interrupt", "thread", "turn"])
+                            self.assertTrue(launch.call_args.kwargs["start_new_session"])
+            with patch.object(guard, "query_quota", AsyncMock()) as query:
+                self.assertEqual(await guard.hook_result(home, dict(
+                    payload, hook_event_name="PostModelRequest", status="cancelled")), {})
+                query.assert_not_awaited()
+            with patch.object(guard.subprocess, "Popen") as launch:
+                self.assertFalse(guard.schedule_interrupt({"session_id": "thread"}))
+                launch.assert_not_called()
+        with tempfile.TemporaryDirectory() as directory:
+            asyncio.run(run(Path(directory)))
+
+    def test_daemon_quota_and_exact_interrupt(self):
         async def run():
             rpc = type("RpcStub", (), {})()
             rpc.request = AsyncMock(side_effect=[
-                {"data": ["thread"]},
-                {"thread": {"status": {"type": "active"}}},
-                {"data": [{"id": "turn", "status": "inProgress"}]},
+                {"thread": {"id": "thread", "status": {"type": "active"}}},
+                {"rateLimits": {"primary": {"windowDurationMins": 300, "usedPercent": 95}}},
                 {},
+                {"thread": {"id": "thread", "status": {"type": "notLoaded"}}},
             ])
-            await guard.interrupt_active(rpc)
-            rpc.request.assert_awaited_with("turn/interrupt", {"threadId": "thread", "turnId": "turn"})
+            @asynccontextmanager
+            async def connect(home):
+                yield rpc
+            with patch.object(guard, "connect_daemon", connect):
+                home = Path("/unused")
+                self.assertEqual(await guard.query_quota(home, "thread"),
+                                 {"remaining": 5, "resetsAt": None})
+                await guard.interrupt_turn(home, "thread", "turn")
+                rpc.request.assert_awaited_with("turn/interrupt", {"threadId": "thread", "turnId": "turn"})
+                with self.assertRaises(RuntimeError):
+                    await guard.query_quota(home, "thread")
+                with self.assertRaises(ValueError):
+                    await guard.interrupt_turn(home, "thread", "")
         asyncio.run(run())
 
     def test_websocket_json_frames(self):

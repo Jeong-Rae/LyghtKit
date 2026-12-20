@@ -31,5 +31,5 @@ fi
 python3 quota_guard.py --register
 install -m 755 quota_guard.py "$HOME/.local/bin/codex-guard"
 echo 'Codex에서 /hooks를 열고 Quota Guard 훅을 검토하고 신뢰하세요.'
-echo '실행 중인 작업도 중단하려면 codex 대신 codex-guard를 실행하세요.'
+echo '일반 codex 명령을 사용하세요. Quota Guard는 훅 이벤트에서만 실행됩니다.'
 echo '새 터미널에서도 ~/.local/bin을 PATH에 포함하세요. 새 Codex 세션부터 적용됩니다.'
