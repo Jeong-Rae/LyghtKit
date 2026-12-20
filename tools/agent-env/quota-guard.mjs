@@ -1,35 +1,28 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const DEFAULT_MIN_REMAINING = 5;
 const WINDOW_MINUTES = 300;
 const RPC_TIMEOUT = 8_000;
 const POLL_INTERVAL = 10_000;
 
 export function readMinimumRemaining(
-    file = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'quota-guard.json'),
+    file = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'),
 ) {
-    let raw;
-    try {
-        raw = readFileSync(file, 'utf8');
-    } catch (error) {
-        if (error.code === 'ENOENT') return DEFAULT_MIN_REMAINING;
-        throw new Error('Cannot read quota-guard.json');
-    }
-    let config;
-    try { config = JSON.parse(raw); }
-    catch { throw new Error('Invalid JSON in quota-guard.json'); }
-    const value = config?.min_remaining_percent;
+    const helper = fileURLToPath(new URL('./lyghtkit-quota-config.py', import.meta.url));
+    const result = spawnSync('python3', [helper, 'read', file], {
+        encoding: 'utf8', timeout: 5000, maxBuffer: 4096,
+    });
+    if (result.status !== 0) throw new Error('Invalid or unreadable [quota] in config.toml');
+    const value = JSON.parse(result.stdout);
     if (!Number.isFinite(value) || value < 0 || value > 100) {
-        throw new Error('quota-guard.json: min_remaining_percent must be a number between 0 and 100');
+        throw new Error('Invalid quota.min_remaining_percent');
     }
     return value;
 }
@@ -48,7 +41,7 @@ export function readWindow(result) {
     return { remaining: Math.max(0, 100 - window.usedPercent), resetsAt: window.resetsAt };
 }
 
-export function blockingReason(window, minRemaining = DEFAULT_MIN_REMAINING) {
+export function blockingReason(window, minRemaining) {
     if (window.remaining > minRemaining) return null;
     const reset = Number.isFinite(window.resetsAt)
         ? ` (reset: ${new Date(window.resetsAt * 1000).toISOString()})` : '';
@@ -147,7 +140,7 @@ export async function hookResult(check = queryQuota, readMinimum = readMinimumRe
     let minRemaining;
     try { minRemaining = readMinimum(); }
     catch {
-        return { decision: 'block', reason: '[Quota Guard] Invalid or unreadable quota-guard.json. Request blocked.' };
+        return { decision: 'block', reason: '[Quota Guard] Invalid or unreadable [quota] in config.toml. Request blocked.' };
     }
     try {
         const reason = blockingReason(await check(), minRemaining);

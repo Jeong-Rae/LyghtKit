@@ -6,6 +6,7 @@ export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$HOME/.local/bin" "$CODEX_HOME"
 command -v node >/dev/null || { echo "Node.js 24 이상이 필요합니다." >&2; exit 1; }
 node -e 'if (+process.versions.node.split(".")[0] < 24) process.exit(1)' || { echo "Node.js 24 이상이 필요합니다." >&2; exit 1; }
+python3 -c 'import tomllib' || { echo "Python 3.11 이상이 필요합니다." >&2; exit 1; }
 
 if ! command -v rtk >/dev/null; then
     [[ $(uname -sm) == "Linux x86_64" ]] || { echo "RTK를 먼저 설치하세요." >&2; exit 1; }
@@ -29,10 +30,9 @@ agents="$CODEX_HOME/AGENTS.md"
 if ! grep -Fxq "@$CODEX_HOME/ZG.md" "$agents"; then
     printf '\n@%s/ZG.md\n' "$CODEX_HOME" >> "$agents"
 fi
+python3 lyghtkit-quota-config.py register "$CODEX_HOME/config.toml"
+install -m 644 lyghtkit-quota-config.py "$HOME/.local/bin/lyghtkit-quota-config.py"
 install -m 755 quota-guard.mjs "$HOME/.local/bin/codex-guard"
-if [[ ! -e "$CODEX_HOME/quota-guard.json" ]]; then
-    install -m 600 quota-guard.json "$CODEX_HOME/quota-guard.json"
-fi
 node register-quota-guard.mjs
 echo 'Codex에서 /hooks를 열고 Quota Guard 훅을 검토하고 신뢰하세요.'
 echo '실행 중인 작업도 중단하려면 codex 대신 codex-guard를 실행하세요.'
