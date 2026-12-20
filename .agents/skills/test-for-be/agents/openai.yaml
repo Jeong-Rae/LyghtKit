@@ -1,0 +1,4 @@
+interface:
+  display_name: "백엔드 테스트"
+  short_description: "업무 계약에 맞는 백엔드 테스트 설계, 작성 및 검토"
+  default_prompt: "$test-for-be를 사용해 변경된 백엔드 계약의 테스트를 설계해 주세요."
