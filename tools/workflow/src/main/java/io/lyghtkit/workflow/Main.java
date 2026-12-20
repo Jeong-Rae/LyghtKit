@@ -26,16 +26,24 @@ public final class Main {
         System.exit(2);
         return;
       }
-      var w = new Workspace(Path.of("."));
-      try (var channel =
-              FileChannel.open(
-                  w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
-          var lock = channel.lock()) {
-        System.out.println(action.run(w, parsed));
-      }
+      var options = parsed;
+      System.out.println(
+          Progress.command(
+              options.commandSpec().qualifiedName(), () -> execute(action, options)));
     } catch (Exception error) {
       System.err.println(error.getMessage());
       System.exit(1);
+    }
+  }
+
+  private static String execute(Action action, CommandLine.ParseResult args) throws Exception {
+    var w = new Workspace(Path.of("."));
+    try (var channel =
+            FileChannel.open(
+                w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
+        var lock =
+            Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
+      return action.run(w, args);
     }
   }
 

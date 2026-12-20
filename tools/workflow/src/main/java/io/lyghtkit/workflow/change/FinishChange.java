@@ -118,7 +118,7 @@ public record FinishChange(Workspace w) {
       if (!Files.isExecutable(project.resolve("gradlew"))) continue;
       var cmd = new Commands(project);
       for (String task : new String[] {"spotlessApply", "test", "build"})
-        System.err.println(cmd.exec("./gradlew", task));
+        cmd.gradle(task);
       return;
     }
     throw new IOException("Gradle 프로젝트가 없습니다");
