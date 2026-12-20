@@ -19,23 +19,18 @@ HTTP 계약에서는 요청과 응답 검증을, 인수 테스트에서는 유�
 
 ```java
 @Test
-void 작성자가_본문을_수정하면_새_본문이_반영됩니다() {
-    var post = owner.hasPost();
-
-    owner.canEditBody(post, "수정할 본문");
-}
-
-@Test
 void 다른_사용자가_본문을_수정하면_소유권_위반으로_거부됩니다() {
     var post = owner.hasPost();
+    var newBody = "수정할 본문";
 
-    otherUser.cannotEditBody(post, "수정할 본문");
+
+    otherUser.cannotEditBody(post, newBody);
 }
 ```
 
 이 예시에서 `hasPost()`는 Actor의 ID를 `PostFixture.writtenBy(id)`에 전달합니다.
-`canEditBody()`는 `post.editBody(id, newBody)`를 실행하고 `post.body()`를 검증합니다.
-`cannotEditBody()`는 같은 행위에서 `PostEditForbiddenException`이 발생해야 통과합니다.
+`cannotEditBody()`는 `post.editBody(id, newBody)`를 실행하고 `PostEditForbiddenException`을 검증합니다.
+같은 방식으로 `canEditBody()`는 수정 행위를 실행하고 `post.body()`를 검증할 수 있습니다.
 
 ## 인수 테스트의 초기 상태
 

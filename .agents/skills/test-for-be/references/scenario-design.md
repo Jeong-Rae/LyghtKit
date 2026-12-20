@@ -1,5 +1,26 @@
 # 시나리오와 검증부
 
+## Given/When/Then으로 본문 구성
+
+테스트 본문은 기본적으로 준비(Given), 행위(When), 검증(Then) 순서로 작성합니다.
+Given에서 사전 조건과 입력을 준비하고, When에서 핵심 행위를 실행합니다. Then에서 공개 결과를 확인합니다.
+Given과 When 사이, When과 Then 사이에는 코드가 없는 빈 줄을 각각 2개 둡니다.
+Actor의 Behavior가 행위와 검증을 묶으면 Given과 When/Then 구간 사이에 빈 줄 2개를 둡니다. [Actor와 Fixture](actor-fixture.md)
+
+```java
+@Test
+void 작성자가_본문을_수정하면_새_본문이_반영됩니다() {
+    var post = PostFixture.writtenBy(ownerId);
+    var newBody = "수정할 본문";
+
+
+    post.editBody(ownerId, newBody);
+
+
+    assertThat(post.body()).isEqualTo(newBody);
+}
+```
+
 ## 제한 구간의 3값 경계값 분석
 
 입력에 제한 구간이 있으면 각 경계의 바로 아래 값, 경계값, 바로 위 값을 모두 검증합니다.
@@ -32,5 +53,5 @@
 
 - 최상위 클래스의 `@DisplayName`에 기능을 명시합니다. 공통 조건은 `@Nested`로 묶고 `@BeforeEach`에서 테스트마다 상태를 새로 준비합니다.
 - 한글로 이름을 지을 때는 `@Nested` 클래스와 테스트 메서드의 띄어쓰기에 `_`를 사용합니다. JUnit의 `DisplayNameGenerator.ReplaceUnderscores` 설정을 사용하는 저장소에서는 공백으로 표시됩니다.
-- 본문에서 준비와 핵심 행위를 빈 줄로 구분합니다. 다른 테스트의 순서나 결과에 의존하지 않도록 데이터를 준비합니다.
+- 다른 테스트의 순서나 결과에 의존하지 않도록 데이터를 준비합니다.
 - 시각은 저장소에서 정한 고정 기준을 사용합니다. 별도 기준이 없으면 2024년 4월 27일 20시를 사용합니다. `Instant`에는 `2024-04-27T20:00:00Z`를 쓰고 사건의 선후 관계는 기준값에 시간을 더하거나 빼서 표현합니다.
