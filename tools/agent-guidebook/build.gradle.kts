@@ -9,6 +9,8 @@ group = "com.lyghtkit.agentguidebook"
 
 version = "0.0.1-SNAPSHOT"
 
+tasks.jar { manifest.attributes("Implementation-Version" to project.version) }
+
 application {
   mainClass.set("com.lyghtkit.agentguidebook.provision.codex.MainKt")
 }

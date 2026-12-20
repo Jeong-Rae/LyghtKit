@@ -139,7 +139,7 @@ def drain(db, directory, limit, agent=evaluate, only=None, selection=None):
 def main():
     if os.getenv("GUIDEBOOK_EVALUATOR") == "1":
         return 0
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(prog="guidebook snapshot evaluate", allow_abbrev=False)
     parser.add_argument("--model", required=True)
     parser.add_argument("--run-key", default="initial")
     parser.add_argument("--only")

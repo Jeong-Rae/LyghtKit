@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"/absolute/path/to/Agent Guidebook installation/hooks/post-tool-use.sh\"",
+            "command": "\"$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh\"",
             "timeout": 10
           }
         ]
