@@ -3,7 +3,11 @@ set -euo pipefail
 # Test the piped installer against the packaged release without publishing it.
 export ASSETS="$(realpath "$1")"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+  if [[ -n ${server:-} ]]; then kill "$server" 2>/dev/null || true; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
 export HOME="$work/home" TMPDIR="$work/tmp"
 export JAVA_HOME="$work/stale-java"
 mkdir -p "$HOME" "$TMPDIR" "$work/bin" "$JAVA_HOME/bin"
@@ -33,20 +37,58 @@ chmod +x "$work/bin/curl" "$work/bin/python3"
 export PATH="$work/bin:$PATH"
 cat install.sh | sh
 test -x "$HOME/.local/bin/guidebook"
-"$HOME/.local/share/agent-guidebook/bin/guidebook-client"
+cli="$HOME/.local/bin/guidebook"
+hook="$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh"
+"$cli" --help | grep -F 'hook install'
+"$cli" --version | grep -E '^guidebook [0-9]'
 git init --quiet "$work/repo"
-(cd "$work/repo"; "$HOME/.local/bin/guidebook" hook </dev/null)
-grep -F 'guidebook" post-tool-use' "$work/repo/.codex/config.toml"
 config="$work/repo/.codex/config.toml"
+(cd "$work/repo"; "$cli" hook install </dev/null)
+grep -F '.local/share/agent-guidebook/hooks/post-tool-use.sh' "$config"
 cp "$config" "$work/registered"
-(cd "$work/repo"; "$HOME/.local/bin/guidebook" hook </dev/null)
+(cd "$work/repo"; "$cli" hook install </dev/null)
 cmp "$work/registered" "$config"
-sed -i 's/guidebook" post-tool-use/guidebook" hook/' "$config"
-(cd "$work/repo"; "$HOME/.local/bin/guidebook" hook </dev/null)
-cmp "$work/registered" "$config"
+(cd "$work/repo"; "$cli" hook uninstall; "$cli" hook uninstall)
+test ! -s "$config"
 echo '[invalid' > "$config"
-if (cd "$work/repo"; "$HOME/.local/bin/guidebook" hook </dev/null 2>/dev/null); then exit 1; fi
+if (cd "$work/repo"; "$cli" hook install </dev/null 2>/dev/null); then exit 1; fi
 grep -Fxq '[invalid' "$config"
+
+unset GUIDEBOOK_SOCKET GUIDEBOOK_EVALUATOR
+if "$hook" </dev/null 2>"$work/error"; then exit 1; fi
+grep -F 'Guidebook ERROR' "$work/error"
+socket="$HOME/.cache/agent-guidebook/server.sock"
+for mode in default custom; do
+  args=()
+  if [[ $mode == custom ]]; then
+    socket="$work/custom socket"
+    export GUIDEBOOK_SOCKET="$socket"
+    args=(--socket "$socket")
+  fi
+  "$cli" "${args[@]}" 2>"$work/log" &
+  server=$!
+  for _ in {1..100}; do
+    [[ -S $socket ]] && break
+    sleep 0.1
+  done
+  if [[ ! -S $socket ]]; then cat "$work/log" >&2; exit 1; fi
+  if timeout 5 "$cli" "${args[@]}" 2>"$work/error"; then exit 1; fi
+  grep -F '이미 실행 중' "$work/error"
+  echo '{"hook_event_name":"PostToolUse","tool_name":"Read"}' | "$hook"
+  status=0
+  echo '{' | "$hook" 2>"$work/error" || status=$?
+  test "$status" -eq 64
+  grep -F '입력' "$work/error"
+  kill "$server"
+  wait "$server" || true
+  server=
+  test ! -e "$socket"
+  grep -F '서버 시작' "$work/log"
+  grep -F '서버 종료' "$work/log"
+done
+echo protected > "$work/occupied"
+if "$cli" --socket "$work/occupied" 2>"$work/error"; then exit 1; fi
+grep -qx protected "$work/occupied"
 test ! -e "$HOME/python-called"
 echo unchanged > "$HOME/.local/bin/guidebook"
 if cat install.sh | CORRUPT=yes sh; then exit 1; fi
