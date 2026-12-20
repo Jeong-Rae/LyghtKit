@@ -1,15 +1,38 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-const MIN_REMAINING = 5;
+const DEFAULT_MIN_REMAINING = 5;
 const WINDOW_MINUTES = 300;
 const RPC_TIMEOUT = 8_000;
 const POLL_INTERVAL = 10_000;
+
+export function readMinimumRemaining(
+    file = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'quota-guard.json'),
+) {
+    let raw;
+    try {
+        raw = readFileSync(file, 'utf8');
+    } catch (error) {
+        if (error.code === 'ENOENT') return DEFAULT_MIN_REMAINING;
+        throw new Error('Cannot read quota-guard.json');
+    }
+    let config;
+    try { config = JSON.parse(raw); }
+    catch { throw new Error('Invalid JSON in quota-guard.json'); }
+    const value = config?.min_remaining_percent;
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+        throw new Error('quota-guard.json: min_remaining_percent must be a number between 0 and 100');
+    }
+    return value;
+}
 
 export function readWindow(result) {
     const bucket = result.rateLimitsByLimitId?.codex
@@ -25,11 +48,11 @@ export function readWindow(result) {
     return { remaining: Math.max(0, 100 - window.usedPercent), resetsAt: window.resetsAt };
 }
 
-export function blockingReason(window) {
-    if (window.remaining > MIN_REMAINING) return null;
+export function blockingReason(window, minRemaining = DEFAULT_MIN_REMAINING) {
+    if (window.remaining > minRemaining) return null;
     const reset = Number.isFinite(window.resetsAt)
         ? ` (reset: ${new Date(window.resetsAt * 1000).toISOString()})` : '';
-    return `[Quota Guard] 5h remaining: ${window.remaining}%; minimum reserve: ${MIN_REMAINING}%.${reset}`;
+    return `[Quota Guard] 5h remaining: ${window.remaining}%; minimum reserve: ${minRemaining}%.${reset}`;
 }
 
 class Rpc {
@@ -120,9 +143,14 @@ async function queryQuota() {
     }
 }
 
-export async function hookResult(check = queryQuota) {
+export async function hookResult(check = queryQuota, readMinimum = readMinimumRemaining) {
+    let minRemaining;
+    try { minRemaining = readMinimum(); }
+    catch {
+        return { decision: 'block', reason: '[Quota Guard] Invalid or unreadable quota-guard.json. Request blocked.' };
+    }
     try {
-        const reason = blockingReason(await check());
+        const reason = blockingReason(await check(), minRemaining);
         return reason ? { decision: 'block', reason } : {};
     } catch {
         return { decision: 'block', reason: '[Quota Guard] Cannot verify 5h quota. Request blocked.' };
@@ -212,7 +240,7 @@ async function monitor(rpc, signal) {
     let reported = null;
     while (!signal.aborted) {
         const window = await rpc.request('account/rateLimits/read').then(readWindow);
-        const reason = blockingReason(window);
+        const reason = blockingReason(window, readMinimumRemaining());
         if (reason) {
             if (reason !== reported) console.error('\n' + reason + ' Interrupting active turns.');
             await interruptActive(rpc);
@@ -251,7 +279,7 @@ async function launch(args) {
     process.once('SIGHUP', stop);
     try {
         rpc = await connect(server, url, token);
-        const reason = blockingReason(readWindow(await rpc.request('account/rateLimits/read')));
+        const reason = blockingReason(readWindow(await rpc.request('account/rateLimits/read')), readMinimumRemaining());
         if (reason) throw new Error(reason);
         tui = spawn('codex', [
             '--remote', url, '--remote-auth-token-env', 'LYGHTKIT_GUARD_TOKEN', ...args,
@@ -278,9 +306,10 @@ async function main(args) {
         return 0;
     }
     if (args[0] === '--status') {
+        const min_remaining_percent = readMinimumRemaining();
         const window = await queryQuota();
-        console.log(JSON.stringify(window));
-        return blockingReason(window) ? 2 : 0;
+        console.log(JSON.stringify({ ...window, min_remaining_percent }));
+        return blockingReason(window, min_remaining_percent) ? 2 : 0;
     }
     if (disabled) throw new Error('Quota Guard disabled; use codex directly');
     return await launch(args);

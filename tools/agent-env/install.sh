@@ -30,6 +30,9 @@ if ! grep -Fxq "@$CODEX_HOME/ZG.md" "$agents"; then
     printf '\n@%s/ZG.md\n' "$CODEX_HOME" >> "$agents"
 fi
 install -m 755 quota-guard.mjs "$HOME/.local/bin/codex-guard"
+if [[ ! -e "$CODEX_HOME/quota-guard.json" ]]; then
+    install -m 600 quota-guard.json "$CODEX_HOME/quota-guard.json"
+fi
 node register-quota-guard.mjs
 echo 'Codex에서 /hooks를 열고 Quota Guard 훅을 검토하고 신뢰하세요.'
 echo '실행 중인 작업도 중단하려면 codex 대신 codex-guard를 실행하세요.'
