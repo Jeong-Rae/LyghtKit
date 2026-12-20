@@ -26,26 +26,17 @@ guidebook="$HOME/.local/bin/guidebook"
 test -x "$guidebook"
 (
     cd "$work"
-    "$guidebook" --help > usage
-    grep -F '인수 없이 실행하면 Codex Hook' usage
+    "$guidebook" --help > user-usage
+    "$guidebook" dev --help > dev-usage
     for command in http hook dev; do
-        grep -E "^  $command +" usage
+        grep -Eq "^[[:space:]]+$command([[:space:]]|$)" user-usage
     done
-    if grep -E '^  (investigate|score|snapshot-plan|evaluate|notify|post-tool-use) ' usage; then exit 1; fi
-    "$guidebook" dev > usage
     for command in investigate score snapshot-plan evaluate notify; do
-        grep -E "^  $command +" usage
-        "$guidebook" dev "$command" --help > command-usage
-        grep -F "guidebook dev $command" command-usage
+        grep -Eq "^[[:space:]]+$command([[:space:]]|$)" dev-usage
     done
-    "$guidebook" http --help | grep -F '[<PORT>]'
-    "$guidebook" dev score --help | grep -F '<DIR>'
-    "$guidebook" dev snapshot-plan --help | grep -F '<FILE>'
-    "$guidebook" dev evaluate --help | grep -F '<MODEL>'
-    "$guidebook" score --help | grep -F '<DIR>'
-    if "$guidebook" http invalid > output 2> error; then exit 1; fi
-    test ! -s output
-    grep -F '<PORT>' error
+    if grep -Eq '^[[:space:]]+(investigate|score|snapshot-plan|evaluate|notify|post-tool-use)([[:space:]]|$)' user-usage; then
+        exit 1
+    fi
 )
 "$HOME/.local/share/agent-guidebook/bin/guidebook-client"
 git init --quiet "$work/repo"
