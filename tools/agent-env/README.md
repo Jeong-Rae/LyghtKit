@@ -16,3 +16,46 @@ PATH에 있는 RTK와 ZG를 재사용합니다. 없는 경우 Linux x86-64용 RT
 MCP 권한, 원격 임베딩, 저장소 인덱스는 변경하지 않습니다.
 
 `tools/agent-env/test.sh`는 임시 홈에서 기존 지침 보존과 재실행 결과를 검사합니다.
+
+## Codex 할당량 보호
+
+설치 스크립트는 `codex-guard`를 `~/.local/bin`에 설치하고
+`$CODEX_HOME/hooks.json`에 `UserPromptSubmit`과 `PreToolUse` 훅을 등록합니다.
+기존 훅은 유지하며 이미 등록된 훅을 중복으로 추가하지 않습니다.
+Codex를 새로 실행한 뒤 `/hooks`에서 추가된 훅을 검토하고 신뢰해야 합니다.
+
+`codex-guard --status`는 현재 로그인한 계정의 5시간 할당량 잔량과
+리셋 시각(Unix 초)을 JSON으로 출력합니다. 잔량이 5% 이하이면 종료 코드 2를 반환합니다.
+
+| 조건 | 동작 |
+| --- | --- |
+| 잔량 5% 초과 | 새 프롬프트와 도구 호출 허용 |
+| 잔량 5% 이하 | 새 프롬프트와 도구 호출 차단 |
+| 조회 실패 또는 5시간 한도 없음 | 차단 |
+
+실행 중인 모델 요청까지 중단하려면 일반 대화형 `codex` 대신 다음 명령을 실행합니다.
+
+```bash
+codex-guard
+codex-guard resume
+```
+
+보호 실행 명령은 로컬의 인증된 App Server에 터미널 UI를 연결하고 10초마다
+할당량을 확인합니다. 잔량이 5% 이하이면 같은 서버의 활성 Turn에
+`turn/interrupt`를 요청합니다. 이미 생성된 세션과 파일 변경을 되돌리지 않습니다.
+감시 연결, 할당량 조회 또는 활성 Turn 식별에 실패하면 이 명령이 시작한 서버와 UI만 종료합니다.
+자동으로 작업을 재개하지 않습니다. 다른 Codex 프로세스는 종료하지 않습니다.
+
+App Server의 WebSocket 및 원격 터미널 UI를 지원하는 최신 Codex CLI와 Node.js 24
+이상이 필요합니다. 서버는 루프백 주소에만 바인딩하며 임시 인증 토큰을 사용합니다.
+일반 `codex`와 `codex exec`의 훅은 현재 로그인 정보를 사용해 할당량을 조회합니다.
+실행 중 계정을 변경하면 기존 세션과 조회 계정이 다를 수 있습니다.
+일반 CLI에는 훅만 적용되므로 이미 진행 중인 모델 요청을
+강제로 중단하지 못합니다. 보호 실행 명령은 대화형 CLI 전용입니다.
+할당량 갱신 지연 및 진행 중인 요청 때문에 잔량이 5% 미만으로 떨어질 수 있습니다.
+
+일시적으로 훅을 사용하지 않으려면 `LYGHTKIT_QUOTA_GUARD=0 codex`를 실행합니다.
+API 키 등으로 로그인해 5시간 한도가 제공되지 않는 환경에서도 이 설정을 사용할 수 있습니다.
+
+참고: [Codex Hooks](https://learn.chatgpt.com/docs/hooks),
+[Codex App Server](https://learn.chatgpt.com/docs/app-server).
