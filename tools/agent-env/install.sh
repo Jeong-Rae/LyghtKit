@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 export PATH="$HOME/.local/bin:$PATH"
 export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$HOME/.local/bin" "$CODEX_HOME"
+python3 -c 'import tomllib' || { echo "Python 3.11 이상이 필요합니다." >&2; exit 1; }
 
 if ! command -v rtk >/dev/null; then
     [[ $(uname -sm) == "Linux x86_64" ]] || { echo "RTK를 먼저 설치하세요." >&2; exit 1; }
@@ -27,4 +28,8 @@ agents="$CODEX_HOME/AGENTS.md"
 if ! grep -Fxq "@$CODEX_HOME/ZG.md" "$agents"; then
     printf '\n@%s/ZG.md\n' "$CODEX_HOME" >> "$agents"
 fi
+python3 quota_guard.py --register
+install -m 755 quota_guard.py "$HOME/.local/bin/codex-guard"
+echo 'Codex에서 /hooks를 열고 Quota Guard 훅을 검토하고 신뢰하세요.'
+echo '일반 codex 명령을 사용하세요. Quota Guard는 훅 이벤트에서만 실행됩니다.'
 echo '새 터미널에서도 ~/.local/bin을 PATH에 포함하세요. 새 Codex 세션부터 적용됩니다.'
