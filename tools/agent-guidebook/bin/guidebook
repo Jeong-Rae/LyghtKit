@@ -1,97 +1,155 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-app="$HOME/.local/share/agent-guidebook"
-runtime="$HOME/.cache/agent-guidebook"
-export AGENT_GUIDEBOOK_APP_EXECUTABLE="$app/bin/agent-guidebook"
-export GUIDEBOOK_CLIENT="$app/bin/guidebook-client"
-export GUIDEBOOK_SOCKET="$runtime/server.sock"
-
-# Match the installer's PATH-first selection in the Gradle launcher.
+app="$HOME/.local/share/agent-guidebook/bin"
+launcher="$app/agent-guidebook"
 if command -v java >/dev/null 2>&1; then
   unset JAVA_HOME
 fi
 
+usage() {
+  cat <<'HELP'
+사용법
+  guidebook [--socket PATH]
+  guidebook --http [--port PORT] [--project PATH]
+  guidebook hook install
+  guidebook hook uninstall
+  guidebook research investigate
+  guidebook research score DIR
+  guidebook snapshot plan FILE...
+  guidebook snapshot evaluate --model MODEL [OPTIONS]
+  guidebook notify
+  guidebook -h|--help
+  guidebook -V|--version
+
+기본 소켓은 ~/.cache/agent-guidebook/server.sock입니다.
+HTTP는 GUIDEBOOK_HTTP_TOKEN이 필요하며 기본 포트는 8787입니다.
+HELP
+}
+
+invalid() {
+  echo 'Guidebook ERROR 잘못된 인자입니다.' >&2
+  usage >&2
+  exit 2
+}
+
+fail() {
+  echo "Guidebook ERROR $1" >&2
+  exit 1
+}
+
 run_python() {
-  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
-    echo '이 명령에는 Python 3.11 이상이 필요합니다.' >&2
-    exit 1
-  fi
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null ||
+    fail '이 명령에는 Python 3.11 이상이 필요합니다.'
   exec python3 "$@"
 }
 
-case "${1:-serve}" in
-  serve)
-    umask 077
-    mkdir -p "$runtime"
-    if [[ -L "$runtime" || ! -O "$runtime" || "$(stat -c %a -- "$runtime")" != 700 ]]; then
-      echo "서버 디렉터리는 현재 사용자 소유이며 권한이 700이어야 합니다. $runtime" >&2
-      exit 1
+case "${1-}" in
+  -h|--help) (( $# == 1 )) || invalid; usage; exit 0 ;;
+  -V|--version) (( $# == 1 )) || invalid; exec "$launcher" version ;;
+  --http|hook|research|snapshot|notify)
+    if [[ $# == 2 && ( $2 == --help || $2 == -h ) ]]; then usage; exit 0; fi
+    if [[ $# == 3 && ( $3 == --help || $3 == -h ) ]]; then
+      case "$1 $2" in
+        "hook install"|"hook uninstall"|"research investigate"|"research score"|"snapshot plan")
+          usage; exit 0 ;;
+      esac
     fi
-    exec 9>"$runtime/server.lock"
-    if ! flock -n 9; then
-      echo 'Guidebook 서버가 이미 실행 중입니다.' >&2
-      exit 1
-    fi
-    # 강제 종료 후 남은 소켓만 잠금을 얻은 프로세스가 정리합니다.
-    if [[ -S "$GUIDEBOOK_SOCKET" ]]; then
-      rm -- "$GUIDEBOOK_SOCKET"
-    fi
-    exec "$AGENT_GUIDEBOOK_APP_EXECUTABLE" --serve "$GUIDEBOOK_SOCKET"
     ;;
-  http)
-    umask 077
-    root=$(git rev-parse --show-toplevel)
-    exec "$AGENT_GUIDEBOOK_APP_EXECUTABLE" --http "$root" "${2:-8787}"
-    ;;
-  notify)
-    [[ $# == 1 ]] || exit 2
-    umask 077
-    run_python "$app/bin/snapshot_mail.py"
-    ;;
-  evaluate)
-    shift
-    umask 077
-    run_python "$app/bin/snapshot_worker.py" "$@"
-    ;;
-  snapshot-plan)
-    shift
-    root=$(git rev-parse --show-toplevel)
-    (( $# > 0 )) || exit 64
-    exec "$AGENT_GUIDEBOOK_APP_EXECUTABLE" --snapshot-plan "$root" "$@"
-    ;;
-  investigate)
-    umask 077
-    root=$(git rev-parse --show-toplevel)
-    exec "$AGENT_GUIDEBOOK_APP_EXECUTABLE" --investigate "$root"
-    ;;
-  score)
-    run_python "$app/bin/score.py" "${2:?조사 디렉터리를 지정하세요.}"
-    ;;
+esac
+
+case "${1-}" in
   hook)
-    # Older Codex configs call "hook" and pipe the event on stdin.
-    if [[ ! -t 0 ]] && IFS= read -r -N 1 first; then
-      { printf '%s' "$first"; cat; } | "$app/hooks/post-tool-use.sh"
-      exit $?
-    fi
+    [[ $# == 2 && ( $2 == install || $2 == uninstall ) ]] || invalid
     root=$(git rev-parse --show-toplevel)
     directory="$root/.codex"
     config="$directory/config.toml"
     if [[ -L "$directory" || -L "$config" ]]; then
-      echo '심볼릭 링크로 연결된 Codex 설정은 변경할 수 없습니다.' >&2
-      exit 1
+      fail '심볼릭 링크로 연결된 Codex 설정은 변경할 수 없습니다.'
     fi
-    umask 077
+    if [[ $2 == uninstall && ! -e "$config" ]]; then exit 0; fi
     mkdir -p -- "$directory"
     exec 9<"$directory"
     flock -x 9
-    exec "$AGENT_GUIDEBOOK_APP_EXECUTABLE" --register-hook "$config"
+    exec "$launcher" hook "$2" "$config"
     ;;
-  post-tool-use)
-    exec "$app/hooks/post-tool-use.sh"
+  research)
+    case "${2-}" in
+      investigate)
+        (( $# == 2 )) || invalid
+        root=$(git rev-parse --show-toplevel)
+        exec "$launcher" investigate "$root"
+        ;;
+      score)
+        [[ $# == 3 && -n $3 && $3 != -* ]] || invalid
+        run_python "$app/score.py" "$3"
+        ;;
+      *) invalid ;;
+    esac
     ;;
-  *)
-    echo '사용법: guidebook | guidebook http [PORT] | guidebook hook | guidebook snapshot-plan FILE... | guidebook evaluate --model MODEL | guidebook notify | guidebook investigate | guidebook score DIR' >&2
-    exit 64
+  snapshot)
+    shift
+    case "${1-}" in
+      plan)
+        shift
+        (( $# > 0 )) || invalid
+        for file in "$@"; do [[ -n $file && $file != -* ]] || invalid; done
+        root=$(git rev-parse --show-toplevel)
+        exec "$launcher" plan "$root" "$@"
+        ;;
+      evaluate) shift; run_python "$app/snapshot_worker.py" "$@" ;;
+      *) invalid ;;
+    esac
+    ;;
+  notify)
+    (( $# == 1 )) || invalid
+    run_python "$app/snapshot_mail.py"
     ;;
 esac
+
+http=false
+socket=
+port=
+project=
+while (( $# )); do
+  case "$1" in
+    --http) [[ $http == false ]] || invalid; http=true ;;
+    --socket|--port|--project)
+      [[ $# -ge 2 && -n $2 && $2 != -* ]] || invalid
+      case "$1" in
+        --socket) [[ -z $socket ]] || invalid; socket=$2 ;;
+        --port) [[ -z $port ]] || invalid; port=$2 ;;
+        --project) [[ -z $project ]] || invalid; project=$2 ;;
+      esac
+      shift
+      ;;
+    *) invalid ;;
+  esac
+  shift
+done
+
+lock_server() {
+  local directory=${1%/*}
+  mkdir -p -- "$directory" || fail "서버 디렉터리를 만들 수 없습니다. $directory"
+  if [[ -L $directory || ! -O $directory || $(stat -c %a -- "$directory") != 700 ]]; then
+    fail "현재 사용자 소유의 권한 700 디렉터리가 필요합니다. $directory"
+  fi
+  exec 9>>"$1.lock"
+  flock -n 9 || fail "서버가 이미 실행 중입니다. $2"
+}
+
+if [[ $http == true ]]; then
+  [[ -z $socket ]] || invalid
+  port=${port:-8787}
+  [[ $port =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || invalid
+  if [[ -z $project ]]; then project=$(git rev-parse --show-toplevel); fi
+  lock_server "$HOME/.cache/agent-guidebook/http-$port" "127.0.0.1:$port"
+  exec "$launcher" http "$project" "$port"
+fi
+
+[[ -z $port && -z $project ]] || invalid
+socket=${socket:-"$HOME/.cache/agent-guidebook/server.sock"}
+[[ $socket == /* ]] || socket="$PWD/$socket"
+lock_server "$socket" "$socket"
+exec "$launcher" socket "$socket"

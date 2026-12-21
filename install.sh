@@ -10,7 +10,7 @@ fail() {
 main() {
     [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || fail "Linux x86-64가 필요합니다."
     : "${HOME:?HOME is required}"
-    for tool in curl tar sha256sum mktemp bash install git flock; do
+    for tool in curl tar sha256sum mktemp bash install git flock timeout; do
         command -v "$tool" >/dev/null || fail "$tool 명령이 필요합니다."
     done
     bash -c '(( BASH_VERSINFO[0] >= 5 ))' || fail "Bash 5 이상이 필요합니다."
@@ -32,18 +32,12 @@ main() {
         done
         [ "$(sha256sum "$archive")" = "$(cat "$archive.sha256")" ] || fail "SHA-256 검증에 실패했습니다."
         tar -xzf "$archive"
-        # Packages predating the runtime marker contain Java 25 bytecode and a Python registrar.
-        minimum=25
-        if [ -f agent-guidebook/bin/java-min-version ]; then
-            minimum=$(cat agent-guidebook/bin/java-min-version)
-        else
-            python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || fail "이 릴리스의 Hook 등록에는 Python 3.11 이상이 필요합니다."
-        fi
+        minimum=$(cat agent-guidebook/bin/java-min-version) || fail "새 Guidebook 패키지가 필요합니다."
         [ "$java_major" -ge "$minimum" ] || fail "이 릴리스에는 Java $minimum 이상이 필요합니다. ($java: Java $java_major)"
         bash agent-guidebook/bin/install-local.sh
     )
     printf 'Guidebook 설치 완료. 서버를 시작하세요.\n  "%s/.local/bin/guidebook"\n' "$HOME"
-    printf '다른 터미널에서 사용할 Git 저장소로 이동해 Hook을 등록하세요.\n  "%s/.local/bin/guidebook" hook\n' "$HOME"
+    printf '다른 터미널에서 사용할 Git 저장소로 이동해 Hook을 등록하세요.\n  "%s/.local/bin/guidebook" hook install\n' "$HOME"
 }
 
 main

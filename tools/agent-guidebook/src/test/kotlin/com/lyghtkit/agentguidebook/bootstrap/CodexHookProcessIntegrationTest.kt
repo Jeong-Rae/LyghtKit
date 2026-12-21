@@ -41,13 +41,12 @@ class CodexHookProcessIntegrationTest :
         scenario("새 Session에 지침을 제공하고 같은 Session은 제외하며 다른 Session에는 분리해 기록합니다.") {
           withTemporaryInstallation(sourceInstallationDirectory) { installation ->
             withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withTemporaryHome(installation.temporaryRoot) { userHome ->
+              withServer(installation) { userHome ->
                 val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
                 val first =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         hookInput(cwd, "session-a"),
@@ -55,7 +54,6 @@ class CodexHookProcessIntegrationTest :
                 val repeated =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         hookInput(cwd, "session-a"),
@@ -63,7 +61,6 @@ class CodexHookProcessIntegrationTest :
                 val anotherSession =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         hookInput(cwd, "session-b"),
@@ -125,7 +122,7 @@ class CodexHookProcessIntegrationTest :
               withClue(sedOutput) { sed.waitFor() shouldBe 0 }
               Files.delete(cwd.resolve("src/Probe.$extension.bak"))
 
-              withTemporaryHome(installation.temporaryRoot) { userHome ->
+              withServer(installation) { userHome ->
                 val input =
                     buildJsonObject {
                           put("session_id", JsonPrimitive("session-bash"))
@@ -138,7 +135,6 @@ class CodexHookProcessIntegrationTest :
                 val first =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         input,
@@ -146,7 +142,6 @@ class CodexHookProcessIntegrationTest :
                 val repeated =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         input,
@@ -175,13 +170,12 @@ class CodexHookProcessIntegrationTest :
               val deletedFile = cwd.resolve("src/Deleted.kt")
               Files.writeString(deletedFile, "class Deleted")
               Files.delete(deletedFile)
-              withTemporaryHome(installation.temporaryRoot) { userHome ->
+              withServer(installation) { userHome ->
                 val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
                 val result =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         hookInput(
@@ -205,13 +199,12 @@ class CodexHookProcessIntegrationTest :
         scenario("malformed JSON이면 입력 진단과 64를 반환하고 DB를 만들지 않습니다.") {
           withTemporaryInstallation(sourceInstallationDirectory) { installation ->
             withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withTemporaryHome(installation.temporaryRoot) { userHome ->
+              withServer(installation) { userHome ->
                 val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
                 val result =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         input = """{"hook_event_name":""",
@@ -231,14 +224,13 @@ class CodexHookProcessIntegrationTest :
         scenario("SQLite 경로가 디렉터리이면 일반 실행 실패와 1을 반환하고 Context를 출력하지 않습니다.") {
           withTemporaryInstallation(sourceInstallationDirectory) { installation ->
             withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withTemporaryHome(installation.temporaryRoot) { userHome ->
+              withServer(installation) { userHome ->
                 val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
                 Files.createDirectories(databasePath)
 
                 val result =
                     executeHook(
                         installation.hookScript,
-                        installation.applicationExecutable,
                         cwd,
                         userHome,
                         hookInput(cwd, "session-db-error"),
@@ -330,7 +322,6 @@ private fun hookInput(
 
 private fun executeHook(
     hookScript: Path,
-    appExecutable: Path,
     cwd: Path,
     userHome: Path,
     input: String,
@@ -348,10 +339,8 @@ private fun executeHook(
     processBuilder.redirectInput(inputFile.toFile())
     processBuilder.redirectOutput(stdoutFile.toFile())
     processBuilder.redirectError(stderrFile.toFile())
-    processBuilder.environment()["AGENT_GUIDEBOOK_APP_EXECUTABLE"] = appExecutable.toString()
+    processBuilder.environment()["GUIDEBOOK_SOCKET"] = userHome.resolve("server.sock").toString()
     processBuilder.environment()["JAVA_HOME"] = System.getProperty("java.home")
-    processBuilder.environment()["JAVA_OPTS"] =
-        "-Duser.home=\"" + userHome.toAbsolutePath().normalize() + "\""
 
     val startedChild = processBuilder.start()
     child = startedChild
@@ -430,6 +419,15 @@ private fun withTemporaryInstallation(
 
   try {
     copyInstallation(sourceInstallationDirectory, installationDirectory)
+    // Run the native client's transport code on the test JDK so test does not require GraalVM.
+    val client = installationDirectory.resolve("bin/guidebook-client")
+    Files.writeString(
+        client,
+        """#!/bin/sh
+exec "${System.getProperty("java.home")}/bin/java" -cp "$(dirname "$0")/../lib/*" com.lyghtkit.agentguidebook.provision.codex.SocketClient "$@"
+""",
+    )
+    check(client.toFile().setExecutable(true))
     val beforeExecution = installationSnapshot(installationDirectory)
     val installation =
         TemporaryInstallation(
@@ -558,13 +556,30 @@ private fun runGit(cwd: Path, vararg arguments: String) {
   check(exitCode == 0) { "테스트용 Git 명령이 실패했습니다: $output" }
 }
 
-private fun withTemporaryHome(temporaryRoot: Path, action: (Path) -> Unit) {
-  val userHome = temporaryRoot.resolve("separate user home")
+private fun withServer(installation: TemporaryInstallation, action: (Path) -> Unit) {
+  val userHome = Files.createTempDirectory("guidebook home ")
+  val socket = userHome.resolve("server.sock")
+  val builder =
+      ProcessBuilder(installation.applicationExecutable.toString(), "socket", socket.toString())
+  builder.environment()["JAVA_HOME"] = System.getProperty("java.home")
+  builder.environment()["JAVA_OPTS"] = "-Duser.home=\"$userHome\""
+  val server = builder.inheritIO().start()
   try {
-    Files.createDirectories(userHome)
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+    while (!Files.exists(socket)) {
+      check(server.isAlive && System.nanoTime() < deadline) { "서버가 시작되지 않았습니다." }
+      Thread.sleep(20)
+    }
     action(userHome)
   } finally {
-    deleteTree(userHome)
+    server.destroy()
+    try {
+      server.waitFor(PROCESS_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS) shouldBe true
+      Files.exists(socket) shouldBe false
+    } finally {
+      stopProcess(server)
+      deleteTree(userHome)
+    }
   }
 }
 

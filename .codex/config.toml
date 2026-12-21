@@ -3,5 +3,5 @@ matcher = "^(apply_patch|Bash)$"
 
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = '"$HOME/.local/bin/guidebook" post-tool-use'
+command = '"$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh"'
 timeout = 10

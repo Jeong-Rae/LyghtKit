@@ -6,7 +6,7 @@ import kotlinx.coroutines.asContextElement
 internal object Timing {
   private val trace = System.getenv("GUIDEBOOK_TRACE")?.takeIf { it.isNotBlank() }?.let(::File)
   private val id = ThreadLocal.withInitial {
-    System.getenv("GUIDEBOOK_CALL") ?: ProcessHandle.current().pid().toString()
+    ProcessHandle.current().pid().toString()
   }
 
   fun context(call: String) = id.asContextElement(call)
@@ -19,11 +19,6 @@ internal object Timing {
     } finally {
       id.set(previous)
     }
-  }
-
-  fun boot(enteredAtMillis: Long) {
-    val started = System.getenv("GUIDEBOOK_STARTED_US")?.toLongOrNull() ?: return
-    write("boot", "ok", (enteredAtMillis * 1000 - started) * 1000)
   }
 
   inline fun <T> measure(stage: String, action: () -> T): T {

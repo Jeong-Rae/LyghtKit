@@ -5,7 +5,7 @@ bin=$(cd -- "$(dirname -- "$0")" && pwd)
 build="$bin/../build"
 dist="$build/install/agent-guidebook"
 target="$HOME/.local/share/agent-guidebook"
-if [[ ! -x "$dist/bin/agent-guidebook" || ! -x "$build/guidebook-client" ]]; then
+if [[ ! -x "$dist/bin/agent-guidebook" || ! -x "$dist/hooks/post-tool-use.sh" || ! -x "$build/guidebook-client" ]]; then
   echo 'agent-guidebook에서 ./gradlew --no-daemon nativeClient를 먼저 실행하세요.' >&2
   exit 1
 fi

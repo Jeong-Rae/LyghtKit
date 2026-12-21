@@ -1,52 +1,56 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
-import com.lyghtkit.agentguidebook.Timing
-import com.lyghtkit.agentguidebook.provision.Factory
-import java.io.FileDescriptor
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.io.OutputStream
+import com.lyghtkit.agentguidebook.http.localHttp
+import com.lyghtkit.agentguidebook.snapshot.plan
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-  Timing.boot(System.currentTimeMillis())
-  if (args.size == 2 && args[0] == "--register-hook") {
-    registerHook(Path.of(args[1]))
-    return
+  try {
+    when (args.firstOrNull()) {
+      "version" ->
+          println("guidebook ${HookApplication::class.java.`package`.implementationVersion}")
+      "socket" -> serve(Path.of(args[1]))
+      "http" -> serveHttp(Path.of(args[1]), args[2].toInt())
+      "hook" -> registerHook(Path.of(args[2]), args[1])
+      "plan" -> plan(Path.of(args[1]), args.drop(2))
+      "investigate" -> investigate(Path.of(args[1]))
+      else -> {
+        System.err.println("Guidebook ERROR guidebook --help로 사용법을 확인하세요.")
+        exitProcess(2)
+      }
+    }
+  } catch (e: Exception) {
+    System.err.println("Guidebook ERROR ${e.message ?: e.javaClass.simpleName}")
+    exitProcess(1)
   }
-  if (args.size >= 3 && args[0] == "--snapshot-plan") {
-    com.lyghtkit.agentguidebook.snapshot.plan(Path.of(args[1]), args.drop(2))
-    return
-  }
-  if (args.size == 3 && args[0] == "--http") {
-    val token =
-        requireNotNull(System.getenv("GUIDEBOOK_HTTP_TOKEN")) { "GUIDEBOOK_HTTP_TOKEN이 필요합니다." }
-    com.lyghtkit.agentguidebook.http
-        .localHttp(Path.of(args[1]), args[2].toInt(), token)
-        .start(wait = true)
-    return
-  }
-  if (args.size == 2 && args[0] == "--investigate") {
-    investigate(Path.of(args[1]))
-    return
-  }
-  if (args.size == 2 && args[0] == "--serve") {
-    serve(Path.of(args[1]))
-    return
-  }
-  exitProcess(
-      runHook(
-          System.`in`,
-          FileOutputStream(FileDescriptor.out),
-          FileOutputStream(FileDescriptor.err),
-      )
-  )
 }
 
-internal fun runHook(stdin: InputStream, stdout: OutputStream, stderr: OutputStream): Int {
-  val input = HookInput(stdin, PostToolUseInputAdapter())
-  val output = HookOutput(stdout, stderr, PostToolUseOutputAdapter())
-  val application = Timing.measure("factory") { HookApplication(Factory.fileSystem()::invoke) }
-  return Timing.measure("application") { application.run(input, output) }
+private fun serveHttp(project: Path, port: Int) {
+  val token =
+      requireNotNull(System.getenv("GUIDEBOOK_HTTP_TOKEN")) {
+        "GUIDEBOOK_HTTP_TOKEN이 필요합니다."
+      }
+  val server = localHttp(project, port, token)
+  val address = "http://127.0.0.1:$port"
+  val stopped = CountDownLatch(1)
+  server.start(wait = false)
+  Runtime.getRuntime()
+      .addShutdownHook(
+          Thread {
+            try {
+              server.stop(1000, 5000)
+              serverLog("종료", address)
+            } finally {
+              stopped.countDown()
+            }
+          }
+      )
+  serverLog("시작", address)
+  stopped.await()
+}
+
+internal fun serverLog(event: String, address: String) {
+  System.err.println("Guidebook INFO 서버 $event $address")
 }

@@ -7,8 +7,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import org.tomlj.Toml
 
-private const val command = "\"\$HOME/.local/bin/guidebook\" post-tool-use"
-private const val previous = "\"\$HOME/.local/bin/guidebook\" hook"
+private const val command = "\"\$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh\""
 private const val matcher = "^(apply_patch|Bash)$"
 private val block =
     """
@@ -22,12 +21,12 @@ private val block =
 """
         .trimIndent() + "\n"
 
-internal fun registerHook(path: Path) {
+internal fun registerHook(path: Path, action: String) {
   require(!Files.exists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS)) {
     "일반 파일인 Codex 설정만 변경할 수 있습니다."
   }
   val text = if (Files.exists(path)) Files.readString(path) else ""
-  val updated = updateHookConfig(text)
+  val updated = updateHookConfig(text, action)
   if (text != updated) {
     val temp = Files.createTempFile(path.parent, ".guidebook-", ".toml")
     try {
@@ -45,33 +44,31 @@ private fun parse(text: String) =
       require(!it.hasErrors()) { "Codex 설정에 잘못된 TOML이 있습니다." }
     }
 
-internal fun updateHookConfig(text: String): String {
+internal fun updateHookConfig(text: String, action: String): String {
+  require(action == "install" || action == "uninstall")
   val groups = parse(text).getArray("hooks.PostToolUse")
-  var legacyLine: String? = null
-  if (groups != null)
-      for (index in 0 until groups.size()) {
-        val group = groups.getTable(index)
-        if (group.getString("matcher") != matcher) continue
-        val hooks = group.getArray("hooks") ?: continue
-        for (hookIndex in 0 until hooks.size()) {
-          val existing = hooks.getTable(hookIndex).getString("command") ?: continue
-          if (existing == command) return text
-          if (
-              existing == previous ||
-                  ("AGENT_GUIDEBOOK_APP_EXECUTABLE=" in existing &&
-                      "tools/agent-guidebook/bin/post-tool-use.sh" in existing)
-          ) {
-            val line = "command = '$existing'"
-            require(legacyLine == null && text.lineSequence().count { it == line } == 1) {
-              "기존 Guidebook 명령의 위치를 확인해 주세요."
-            }
-            legacyLine = line
-          }
-        }
+  if (groups != null) {
+    for (index in 0 until groups.size()) {
+      val group = groups.getTable(index)
+      if (group.getString("matcher") != matcher) continue
+      val hooks = group.getArray("hooks") ?: continue
+      if ((0 until hooks.size()).none { hooks.getTable(it).getString("command") == command })
+          continue
+      if (action == "install") return text
+      // Only remove an intact generated table. A user may have added other hooks or fields.
+      require(
+          hooks.size() == 1 &&
+              hooks.getTable(0).size() == 3 &&
+              group.size() == 2 &&
+              text.indexOf(block) >= 0 &&
+              text.indexOf(block) == text.lastIndexOf(block)
+      ) {
+        "수정된 Guidebook Hook을 설정에서 직접 삭제하세요."
       }
-  val updated =
-      legacyLine?.let { text.replaceFirst(it, "command = '$command'") }
-          ?: text + (if (text.isEmpty()) "" else "\n") + block
-  parse(updated)
-  return updated
+      return text.replaceFirst(block, "").also { parse(it) }
+    }
+  }
+  if (action == "uninstall") return text
+  val separator = if (text.isEmpty() || text.endsWith("\n")) "" else "\n"
+  return (text + separator + block).also { parse(it) }
 }
