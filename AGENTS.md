@@ -12,7 +12,8 @@
   `change drop`, `change finish`를 실행합니다. 유지와 병합은 별도 결정입니다.
 - Agent가 GitHub PR 및 Issue에 작성하는 댓글과 답글은 `[Agent]`로 시작합니다.
 - LyghtKit은 `.workflow.toml`에서 병합 대상을 `develop`으로 지정합니다.
-  원격 PR의 Squash Commit을 기준으로 로컬 브랜치를 fast-forward하고 검증 후 정리합니다.
+  원격 PR의 Squash Commit을 기준으로 로컬 브랜치를 fast-forward하고
+  `finish.command`에 지정한 검증 명령이 성공하면 정리합니다.
 
 [명령](.agents/skills/workflow/references/cli.md)과
 [커밋 및 PR 형식](.agents/skills/workflow/references/commit-pr.md)을 따릅니다.

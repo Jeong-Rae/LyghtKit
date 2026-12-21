@@ -7,18 +7,38 @@ import java.nio.file.*;
 import org.junit.jupiter.api.*;
 
 class FinishTest extends RepositoryTest {
+  private static final String CONFIG =
+      """
+      target = "main"
+      [finish]
+      command = ["./verify", "argument with spaces"]
+      """;
+
   Path state, at;
   Commands main;
   String head, squash;
 
   void prepare(boolean stack) throws Exception {
     main = new Commands(repo);
+    Files.writeString(repo.resolve(".workflow.toml"), CONFIG);
+    main.git("add", ".workflow.toml");
+    main.git("commit", "-m", "Configure verification");
+    main.git("push", "origin", "main");
     at = Path.of(developer.run("space open A --goal G" + (stack ? " --stack G" : "")));
     state = Files.createDirectory(repo.resolve(".git/mock"));
     var cmd = new Commands(at);
-    Files.writeString(at.resolve("gradlew"), "#!/bin/sh\nexit 0\n");
-    at.resolve("gradlew").toFile().setExecutable(true);
-    cmd.git("add", "gradlew");
+    var verify =
+        Files.writeString(
+            at.resolve("verify"),
+            """
+        #!/bin/sh
+        test "$#" = 1 && test "$1" = 'argument with spaces' || exit 2
+        test "$(git rev-parse --show-toplevel)" = "$PWD" || exit 3
+        test "$(git rev-parse HEAD)" = "$(cat .git/mock/squash)" || exit 4
+        test ! -f .git/mock/block-verification || exit 7
+        """);
+    assertTrue(verify.toFile().setExecutable(true));
+    cmd.git("add", "verify");
     cmd.git("commit", "-m", "Feature: 작업");
     head = cmd.git("rev-parse", "HEAD");
     cmd.git("push", "origin", "feature/A");
@@ -39,6 +59,39 @@ class FinishTest extends RepositoryTest {
 
   String finish() throws Exception {
     return maintainer.at(at).run("change finish");
+  }
+
+  @Test
+  void rejectsMissingOrMalformedVerificationBeforeMerge() throws Exception {
+    prepare(false);
+    for (String setting :
+        new String[] {"", "command = []", "command = \"make\"", "command = [\"make\", 1]"}) {
+      Files.writeString(repo.resolve(".workflow.toml"), "target = 'main'\n[finish]\n" + setting);
+      main.git("commit", "-am", "Change verification");
+      maintainer.at(at).denied("finish.command", "change finish");
+    }
+    assertFalse(Files.readString(state.resolve("calls")).contains("pr merge"));
+    assertTrue(Files.isDirectory(at));
+  }
+
+  @Test
+  void retriesVerificationAfterMergeWithoutMergingAgain() throws Exception {
+    prepare(false);
+    var blocker = Files.createFile(state.resolve("block-verification"));
+
+    maintainer.at(at).denied("종료 코드 7", "change finish");
+    assertEquals(squash, main.git("rev-parse", "main"));
+    assertTrue(Files.isDirectory(at));
+    assertTrue(main.git("ls-remote", "origin", "refs/heads/feature/A").startsWith(head));
+
+    Files.delete(blocker);
+    assertEquals("A " + squash, finish());
+    assertEquals(
+        1L,
+        Files.readAllLines(state.resolve("calls")).stream()
+            .filter(line -> line.startsWith("pr merge "))
+            .count());
+    assertFalse(Files.exists(at));
   }
 
   @Test
@@ -237,6 +290,7 @@ class FinishTest extends RepositoryTest {
       String sha =
           main.git("commit-tree", branch + "^{tree}", "-p", "main", "-m", "[" + id + "] 제목");
       main.git("push", "origin", sha + ":refs/heads/main");
+      Files.writeString(state.resolve("squash"), sha);
       Files.writeString(
           state.resolve(id + ".merged"),
           """
@@ -252,7 +306,8 @@ class FinishTest extends RepositoryTest {
       assertEquals("", main.git("ls-remote", "origin", "refs/heads/" + branch));
     }
     assertEquals("", developer.run("space list"));
-    assertEquals("[C] 제목\n[B] 제목\n[A] 제목\nbase", main.git("log", "--format=%s"));
+    assertEquals(
+        "[C] 제목\n[B] 제목\n[A] 제목\nConfigure verification\nbase", main.git("log", "--format=%s"));
     assertEquals("main", main.git("branch", "--format=%(refname:short)"));
   }
 

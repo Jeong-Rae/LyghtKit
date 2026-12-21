@@ -2,3 +2,6 @@ target = "develop"
 
 [change]
 prefix = "lk-"
+
+[finish]
+command = ["bash", "scripts/verify-workflow.sh"]

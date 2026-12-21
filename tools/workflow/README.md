@@ -100,16 +100,23 @@ Git 저장소와 원격 저장소는 임시 디렉터리에 만듭니다. GitHub
 
 ## 프로젝트 설정
 
-기본 Worktree 루트의 `.workflow.toml`에 병합 대상 브랜치와 Change ID 접두사를 지정합니다.
+기본 Worktree 루트의 `.workflow.toml`에 병합 대상 브랜치와 Change ID 접두사, 종료 검증 명령을 지정합니다.
 
 ```toml
 target = "develop"
 
 [change]
 prefix = "lk-"
+
+[finish]
+command = ["make", "verify"]
 ```
 
 기본 Worktree에 파일이 없으면 현재 Worktree의 파일을 읽습니다. 두 곳 모두 파일이 없으면 Git 로컬 설정 `workflow.target`을 사용하고, 이 값도 없으면 `main`을 사용합니다. 파일에 문자열 `target`이 없거나 TOML 문법이 잘못되면 실행을 중단합니다.
+
+`change finish`는 기본 Worktree의 `finish.command`를 병합 전에 확인합니다. 배열의 첫 문자열에는 실행 파일을 지정하고 이후 문자열에는 인자를 하나씩 지정합니다. 저장소에서 여러 도구를 사용하면 Make 대상이나 스크립트에 실행 순서를 정의합니다.
+
+Workflow는 병합 대상 브랜치를 동기화한 뒤 기본 Worktree 루트에서 이 명령을 실행합니다. 명령이 실패하면 작업 공간을 보존합니다. 실패 원인을 해결한 뒤 같은 Change에 `finish`를 다시 실행하면 검증과 정리를 이어갑니다.
 
 기존 `.workflow.properties`는 읽지 않습니다. 전환 시 CLI도 함께 업데이트하세요. 이전 CLI를 함께 사용하는 동안에는 `git config --local workflow.target develop`으로 같은 대상을 지정할 수 있습니다.
 
@@ -131,14 +138,14 @@ id=$(workflow change id) && workflow space open "$id" --goal workflow
 ## 진행 로그
 
 표준 출력에는 명령 결과만 남습니다. 표준 오류에는 명령, 작업 공간 잠금,
-Git·GitHub·Gradle 작업의 시작·종료 시각과 경과 시간이 표시됩니다.
+Git·GitHub 작업과 종료 검증의 시작·종료 시각과 경과 시간이 표시됩니다.
 터미널에서는 실행 중인 단계 아래에 점이 `.` → `..` → `...` 순서로
-반복되며, 단계가 끝나면 점을 지웁니다. Git, GitHub 및 Gradle의 로그는
+반복되며, 단계가 끝나면 점을 지웁니다. Git·GitHub 작업과 종료 검증의 로그는
 실시간으로 출력됩니다. 표준 오류를 파일이나 파이프로 전달하면 점의 애니메이션은
 생략하고 시작과 종료만 기록합니다.
 
 ```text
-[14:02:01] Gradle test 시작 (0.0초)
+[14:02:01] 종료 검증 make 시작 (0.0초)
 ...
-[14:02:14] Gradle test 완료 (13.2초)
+[14:02:14] 종료 검증 make 완료 (13.2초)
 ```

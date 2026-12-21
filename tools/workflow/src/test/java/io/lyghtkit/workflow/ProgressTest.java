@@ -7,6 +7,7 @@ import io.lyghtkit.workflow.infra.Progress;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,29 +33,31 @@ class ProgressTest {
   }
 
   @Test
-  void reportsGradleOutputAndFailure(@TempDir Path root) throws Exception {
-    var wrapper = Files.writeString(root.resolve("gradlew"), "#!/bin/sh\necho details\nexit 5\n");
-    assertTrue(wrapper.toFile().setExecutable(true));
+  void reportsVerificationOutputAndFailure(@TempDir Path root) throws Exception {
+    var script = Files.writeString(root.resolve("verify"), "#!/bin/sh\necho details\nexit 5\n");
+    assertTrue(script.toFile().setExecutable(true));
     var original = System.err;
     var buffer = new ByteArrayOutputStream();
     try (var log = new PrintStream(buffer, true, StandardCharsets.UTF_8)) {
       System.setErr(log);
-      assertThrows(
-          IOException.class,
-          () ->
-              Progress.command(
-                  "workflow change finish",
-                  () -> {
-                    new Commands(root).gradle("test");
-                    return "";
-                  }));
+      var failure =
+          assertThrows(
+              IOException.class,
+              () ->
+                  Progress.command(
+                      "workflow change finish",
+                      () -> {
+                        new Commands(root).verify(List.of("./verify", "test"));
+                        return "";
+                      }));
+      assertTrue(failure.getMessage().contains("[./verify, test] (" + root + ") 종료 코드 5"));
     } finally {
       System.setErr(original);
     }
     var output = buffer.toString(StandardCharsets.UTF_8);
-    assertTrue(output.contains("Gradle test 시작"));
+    assertTrue(output.contains("종료 검증 ./verify 시작"));
     assertTrue(output.contains("details"));
-    assertTrue(output.contains("Gradle test 종료 코드 5"));
+    assertTrue(output.contains("종료 검증 ./verify 종료 코드 5"));
     assertTrue(output.contains("workflow change finish 실패"));
     assertTrue(output.contains("초)"));
   }
