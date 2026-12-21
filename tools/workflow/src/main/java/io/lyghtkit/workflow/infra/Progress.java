@@ -123,11 +123,6 @@ public final class Progress {
   private void log(String status) {
     double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
     System.err.printf(
-        Locale.ROOT,
-        "[%s] %s %s (%.1f초)%n",
-        LocalTime.now().format(CLOCK),
-        stage,
-        status,
-        seconds);
+        Locale.ROOT, "[%s] %s %s (%.1f초)%n", LocalTime.now().format(CLOCK), stage, status, seconds);
   }
 }

@@ -14,8 +14,7 @@ class ProgressTest {
   @Test
   void logsEveryStageAndPreservesCommandOutput(@TempDir Path root) throws Exception {
     var script =
-        Files.writeString(
-            root.resolve("command"), "#!/bin/sh\nprintf result\nprintf detail >&2\n");
+        Files.writeString(root.resolve("command"), "#!/bin/sh\nprintf result\nprintf detail >&2\n");
     assertTrue(script.toFile().setExecutable(true));
     var original = System.err;
     var buffer = new ByteArrayOutputStream();

@@ -34,10 +34,7 @@ public record Commands(Path cwd) {
   }
 
   private Result launch(Progress progress, boolean stream, String[] args) throws Exception {
-    var pb =
-        new ProcessBuilder(args)
-            .directory(cwd.toFile())
-            .redirectErrorStream(stream);
+    var pb = new ProcessBuilder(args).directory(cwd.toFile()).redirectErrorStream(stream);
     pb.environment().put("GIT_TERMINAL_PROMPT", "0");
     pb.environment().put("GH_PROMPT_DISABLED", "1");
     var p = pb.start();

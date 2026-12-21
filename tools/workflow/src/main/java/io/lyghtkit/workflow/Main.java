@@ -28,8 +28,7 @@ public final class Main {
       }
       var options = parsed;
       System.out.println(
-          Progress.command(
-              options.commandSpec().qualifiedName(), () -> execute(action, options)));
+          Progress.command(options.commandSpec().qualifiedName(), () -> execute(action, options)));
     } catch (Exception error) {
       System.err.println(error.getMessage());
       System.exit(1);
@@ -41,8 +40,7 @@ public final class Main {
     try (var channel =
             FileChannel.open(
                 w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
-        var lock =
-            Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
+        var lock = Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
       return action.run(w, args);
     }
   }
