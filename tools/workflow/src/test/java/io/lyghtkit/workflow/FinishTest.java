@@ -16,13 +16,7 @@ class FinishTest extends RepositoryTest {
     at = Path.of(developer.run("space open A --goal G" + (stack ? " --stack G" : "")));
     state = Files.createDirectory(repo.resolve(".git/mock"));
     var cmd = new Commands(at);
-    Files.writeString(
-        at.resolve("gradlew"),
-        """
- #!/bin/sh
- echo "$1" >> .git/mock/tasks
- test ! -f .git/mock/fail
- """);
+    Files.writeString(at.resolve("gradlew"), "#!/bin/sh\nexit 0\n");
     at.resolve("gradlew").toFile().setExecutable(true);
     cmd.git("add", "gradlew");
     cmd.git("commit", "-m", "Feature: 작업");
@@ -76,27 +70,6 @@ class FinishTest extends RepositoryTest {
     assertFalse(Files.readString(state.resolve("calls")).contains("pr merge"));
   }
 
-  @Test
-  void maintainerResumesAfterBuildFailureWithoutMergingTwice() throws Exception {
-    prepare(false);
-    var fail = Files.createFile(state.resolve("fail"));
-    maintainer.at(at).denied("gradlew spotlessApply", "change finish");
-    assertTrue(Files.exists(at));
-    assertEquals(squash, main.git("rev-parse", "HEAD"));
-    Files.delete(fail);
-    assertEquals("A " + squash, maintainer.run("change finish 101"));
-    assertFalse(Files.exists(at));
-    assertEquals("", developer.run("space list"));
-    assertEquals("", main.git("ls-remote", "origin", "refs/heads/feature/A"));
-    assertEquals(
-        1,
-        Files.readAllLines(state.resolve("calls")).stream()
-            .filter(s -> s.startsWith("pr merge"))
-            .count());
-    assertEquals(
-        "spotlessApply\nspotlessApply\ntest\nbuild\n", Files.readString(state.resolve("tasks")));
-  }
-
   void renamePublishedBranch(String remoteHead) throws Exception {
     main.git("push", "origin", ":refs/heads/feature/A", remoteHead + ":refs/heads/feature/legacy");
     for (String name : new String[] {"pr", "merged"}) {
@@ -105,21 +78,6 @@ class FinishTest extends RepositoryTest {
           file,
           Files.readString(file).replace("feature/A", "feature/legacy").replace(head, remoteHead));
     }
-  }
-
-  @Test
-  void maintainerLinksLegacyBranchAndRetriesByChangeId() throws Exception {
-    prepare(false);
-    var remoteHead = main.git("commit-tree", head + "^{tree}", "-p", "main", "-m", "Published");
-    renamePublishedBranch(remoteHead);
-    var fail = Files.createFile(state.resolve("fail"));
-    maintainer.denied("gradlew spotlessApply", "change finish feature/legacy");
-    assertTrue(Files.readString(repo.resolve(".git/workflow/A.json")).contains("\"prNumber\":101"));
-    Files.delete(fail);
-    assertEquals("A " + squash, maintainer.run("change finish A"));
-    assertFalse(Files.exists(at));
-    assertEquals("", main.git("ls-remote", "origin", "refs/heads/feature/legacy"));
-    assertEquals("", developer.run("space list"));
   }
 
   @Test

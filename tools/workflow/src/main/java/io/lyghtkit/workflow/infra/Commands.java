@@ -4,22 +4,61 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.FutureTask;
 
 public record Commands(Path cwd) {
   public record Result(int status, String output) {}
 
   public Result run(String... args) throws Exception {
-    var pb =
-        new ProcessBuilder(args)
-            .directory(cwd.toFile())
-            .redirectError(ProcessBuilder.Redirect.INHERIT);
+    return execute(false, args);
+  }
+
+  public void gradle(String task) throws Exception {
+    var result = execute(true, "./gradlew", task);
+    if (result.status() != 0) throw new IOException("Gradle " + task + " 실패");
+  }
+
+  private Result execute(boolean stream, String... args) throws Exception {
+    String operation = args.length > 1 ? args[1] : "";
+    String stage =
+        switch (args[0]) {
+          case "gh" -> operation.equals("pr") && args.length > 2 ? "gh pr " + args[2] : "gh api";
+          case "git" -> "git " + operation;
+          case "./gradlew" -> "Gradle " + operation;
+          default -> "외부 명령";
+        };
+    return Progress.track(
+        stage,
+        progress -> launch(progress, stream, args),
+        result -> result.status() == 0 ? "완료" : "종료 코드 " + result.status());
+  }
+
+  private Result launch(Progress progress, boolean stream, String[] args) throws Exception {
+    var pb = new ProcessBuilder(args).directory(cwd.toFile()).redirectErrorStream(stream);
     pb.environment().put("GIT_TERMINAL_PROMPT", "0");
     pb.environment().put("GH_PROMPT_DISABLED", "1");
     var p = pb.start();
-    p.getOutputStream().close();
-    String out =
-        new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).stripTrailing();
-    return new Result(p.waitFor(), out);
+    try {
+      p.getOutputStream().close();
+      if (stream) {
+        progress.copyOutput(p.getInputStream());
+        return new Result(p.waitFor(), "");
+      }
+      var diagnostics =
+          new FutureTask<Void>(
+              () -> {
+                progress.copyOutput(p.getErrorStream());
+                return null;
+              });
+      Thread.ofPlatform().daemon().start(diagnostics);
+      String out =
+          new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).stripTrailing();
+      int status = p.waitFor();
+      diagnostics.get();
+      return new Result(status, out);
+    } finally {
+      if (p.isAlive()) p.destroy();
+    }
   }
 
   public String exec(String... args) throws Exception {
