@@ -13,9 +13,15 @@ public record Commands(Path cwd) {
     return execute(false, args);
   }
 
-  public void gradle(String task) throws Exception {
-    var result = execute(true, "./gradlew", task);
-    if (result.status() != 0) throw new IOException("Gradle " + task + " 실패");
+  public void verify(List<String> command) throws Exception {
+    String label = "종료 검증 " + command + " (" + cwd + ")";
+    Result result;
+    try {
+      result = execute(true, command.toArray(String[]::new));
+    } catch (IOException error) {
+      throw new IOException(label + ": " + error.getMessage(), error);
+    }
+    if (result.status() != 0) throw new IOException(label + " 종료 코드 " + result.status());
   }
 
   private Result execute(boolean stream, String... args) throws Exception {
@@ -24,8 +30,7 @@ public record Commands(Path cwd) {
         switch (args[0]) {
           case "gh" -> operation.equals("pr") && args.length > 2 ? "gh pr " + args[2] : "gh api";
           case "git" -> "git " + operation;
-          case "./gradlew" -> "Gradle " + operation;
-          default -> "외부 명령";
+          default -> stream ? "종료 검증 " + args[0] : "외부 명령";
         };
     return Progress.track(
         stage,

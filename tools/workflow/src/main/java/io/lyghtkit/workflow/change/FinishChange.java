@@ -21,9 +21,10 @@ public record FinishChange(Workspace w) {
       return "PR 대상을 변경했습니다. Diff와 CI를 확인한 후 다시 종료하세요.";
     }
 
+    var command = WorkflowConfig.finishCommand(w.root);
     var merged = pr.merged() ? pr : github.squashMerge(pr);
     var squash = synchronizeTarget(main, merged);
-    verifyBuild();
+    main.verify(command);
     cleanUp(main, change, merged, localHead, squash);
     return change.id() + " " + squash;
   }
@@ -109,18 +110,6 @@ public record FinishChange(Workspace w) {
         !change.branch().equals(pr.headRefName())
             && hasSameChanges(main, pr, localHead, remoteHead);
     if (!hasMatchingContents) throw new IllegalStateException("게시되지 않은 변경이 있습니다");
-  }
-
-  private void verifyBuild() throws Exception {
-    for (String dir :
-        new String[] {"tools/workflow", ".", "tools/agent-guidebook", "agent-guidebook"}) {
-      var project = w.root.resolve(dir);
-      if (!Files.isExecutable(project.resolve("gradlew"))) continue;
-      var cmd = new Commands(project);
-      for (String task : new String[] {"spotlessApply", "test", "build"}) cmd.gradle(task);
-      return;
-    }
-    throw new IOException("Gradle 프로젝트가 없습니다");
   }
 
   private boolean hasSameChanges(
