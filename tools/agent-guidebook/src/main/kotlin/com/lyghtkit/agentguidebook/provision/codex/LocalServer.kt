@@ -2,6 +2,7 @@ package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.Timing
 import com.lyghtkit.agentguidebook.provision.Factory
+import com.lyghtkit.agentguidebook.requirePrivate
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -37,8 +38,31 @@ internal fun serve(path: Path) {
       Files.delete(path)
     }
   }
+  listen(StandardProtocolFamily.UNIX, address, path)
+}
+
+internal fun serveLoopback(path: Path) {
+  require(path.isAbsolute)
+  requirePrivate(path.parent)
+  java.nio.channels.FileChannel.open(
+          path.resolveSibling(path.fileName.toString() + ".lock"),
+          java.nio.file.StandardOpenOption.CREATE,
+          java.nio.file.StandardOpenOption.WRITE,
+      )
+      .use { lock ->
+        requireNotNull(lock.tryLock()) { "서버가 이미 실행 중입니다. $path" }
+        listen(StandardProtocolFamily.INET, java.net.InetSocketAddress("127.0.0.1", 0), path)
+      }
+}
+
+private val random = java.security.SecureRandom()
+
+private fun randomBytes() = ByteArray(32).also(random::nextBytes)
+
+private fun listen(family: StandardProtocolFamily, address: java.net.SocketAddress, path: Path) {
+  val keyBytes = if (family == StandardProtocolFamily.INET) randomBytes() else null
   val application = Timing.measure("factory") { HookApplication(Factory.fileSystem()::invoke) }
-  ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { server ->
+  ServerSocketChannel.open(family).use { server ->
     val stopped = CountDownLatch(1)
     val shutdown = Thread {
       server.close()
@@ -49,14 +73,29 @@ internal fun serve(path: Path) {
     Runtime.getRuntime().addShutdownHook(shutdown)
     try {
       server.bind(address)
+      if (keyBytes != null) {
+        val port = (server.localAddress as java.net.InetSocketAddress).port
+        val temp = Files.createTempFile(path.parent, ".endpoint", ".tmp")
+        try {
+          Files.writeString(temp, "$port " + java.util.HexFormat.of().formatHex(keyBytes))
+          Files.move(
+              temp,
+              path,
+              java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+              java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+          )
+        } finally {
+          Files.deleteIfExists(temp)
+        }
+      }
       val key = fileKey(path)
       try {
-        serverLog("시작", address.toString())
+        serverLog("시작", path.toString())
         while (server.isOpen) {
           server.accept().use { socket ->
             val deadline = timer.schedule(Runnable { socket.close() }, 8, TimeUnit.SECONDS)
             try {
-              respond(socket, application)
+              if (keyBytes == null || authenticate(socket, keyBytes)) respond(socket, application)
             } catch (e: IOException) {
               System.err.println("Guidebook ERROR 연결 종료 ${e.message ?: e.javaClass.simpleName}")
             } finally {
@@ -68,7 +107,7 @@ internal fun serve(path: Path) {
         // Shutdown closes the listener to interrupt accept().
       } finally {
         if (Files.exists(path, NOFOLLOW_LINKS) && fileKey(path) == key) Files.delete(path)
-        serverLog("종료", address.toString())
+        serverLog("종료", path.toString())
       }
     } finally {
       timer.shutdownNow()
@@ -108,4 +147,19 @@ private fun respond(socket: SocketChannel, application: HookApplication) {
       output.flush()
     }
   }
+}
+
+// Authenticate both endpoints before sending a Codex event to a loopback port.
+private fun authenticate(socket: SocketChannel, secret: ByteArray): Boolean {
+  val input = java.io.DataInputStream(Channels.newInputStream(socket))
+  val output = Channels.newOutputStream(socket)
+  val client = ByteArray(32)
+  input.readFully(client)
+  val server = randomBytes()
+  val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+  mac.init(javax.crypto.spec.SecretKeySpec(secret, "HmacSHA256"))
+  output.write(server + mac.doFinal(byteArrayOf(1) + client + server))
+  val proof = ByteArray(32)
+  input.readFully(proof)
+  return java.security.MessageDigest.isEqual(proof, mac.doFinal(byteArrayOf(2) + client + server))
 }

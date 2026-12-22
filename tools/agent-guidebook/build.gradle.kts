@@ -147,6 +147,7 @@ tasks.register<Tar>("releaseTar") {
           "score.py",
           "snapshot_worker.py",
           "snapshot_mail.py",
+          "worker_lock.py",
           "inspect-db.sh",
       )
     }

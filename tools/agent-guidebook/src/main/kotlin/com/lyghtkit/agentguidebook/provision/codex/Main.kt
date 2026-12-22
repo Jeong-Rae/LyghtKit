@@ -1,6 +1,7 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.http.localHttp
+import com.lyghtkit.agentguidebook.requirePrivate
 import com.lyghtkit.agentguidebook.snapshot.plan
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
@@ -11,9 +12,11 @@ fun main(args: Array<String>) {
     when (args.firstOrNull()) {
       "version" ->
           println("guidebook ${HookApplication::class.java.`package`.implementationVersion}")
+      "private-file" -> requirePrivate(Path.of(args[1]))
+      "loopback" -> serveLoopback(Path.of(args[1]))
       "socket" -> serve(Path.of(args[1]))
       "http" -> serveHttp(Path.of(args[1]), args[2].toInt())
-      "hook" -> registerHook(Path.of(args[2]), args[1])
+      "hook" -> registerHook(Path.of(args[2]), args[1], args.getOrNull(3))
       "plan" -> plan(Path.of(args[1]), args.drop(2))
       "investigate" -> investigate(Path.of(args[1]))
       else -> {

@@ -1,6 +1,6 @@
 """Evaluate explicitly approved Guidebook snapshots outside the Hook process."""
 import argparse
-import fcntl
+from worker_lock import require_private, worker_lock
 import hashlib
 import json
 import os
@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import shutil
 import sys
 import tempfile
 
@@ -56,7 +57,7 @@ def evaluate(model, payload):
         schema.write_text(json.dumps(SCHEMA))
         output = Path(work, "result.json")
         command = [
-            "codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+            shutil.which("codex") or "codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
             "--sandbox", "read-only", "--disable", "hooks", "--disable", "shell_tool",
             "--disable", "apps", "--disable", "multi_agent", "-c", 'web_search="disabled"',
             "--model", model, "--output-schema", str(schema), "-o", str(output), "-",
@@ -69,9 +70,7 @@ def evaluate(model, payload):
 def permits(directory):
     file = directory / "snapshot-approval.json"
     for path, mode in ((directory, 0o700), (file, 0o600)):
-        st = path.lstat()
-        if path.resolve() != path or st.st_uid != os.getuid() or st.st_mode & 0o777 != mode:
-            raise PermissionError("unsafe policy")
+        require_private(path, mode)
     approval = json.loads(file.read_text())
     return {case["id"] for case in approval["cases"]} & set(approval.get("transmit", []))
 
@@ -150,8 +149,7 @@ def main():
     db_path = directory / "adaptive-guidebook.db"
     if db_path.resolve() != db_path or not db_path.is_file():
         raise PermissionError("database")
-    with (directory / "snapshot-worker.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with worker_lock(directory / "snapshot-worker.lock"):
         db = sqlite3.connect(db_path, timeout=1, isolation_level="IMMEDIATE")
         db.execute("PRAGMA foreign_keys=ON")
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='guide_snapshot'").fetchone():

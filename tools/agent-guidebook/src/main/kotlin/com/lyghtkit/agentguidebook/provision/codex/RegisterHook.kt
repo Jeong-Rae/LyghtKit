@@ -7,26 +7,48 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import org.tomlj.Toml
 
-private const val command = "\"\$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh\""
+private const val linuxCommand = "\"\$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh\""
 private const val matcher = "^(apply_patch|Bash)$"
-private val block =
+
+private fun block(command: String) =
     """
     [[hooks.PostToolUse]]
     matcher = "$matcher"
 
     [[hooks.PostToolUse.hooks]]
     type = "command"
-    command = '$command'
+    command = ${tomlString(command)}
     timeout = 10
 """
         .trimIndent() + "\n"
 
-internal fun registerHook(path: Path, action: String) {
+private fun tomlString(command: String): String =
+    if ('\'' !in command) "'$command'"
+    else "\"" + command.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+internal fun registerHook(path: Path, action: String, script: String? = null) {
   require(!Files.exists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS)) {
     "일반 파일인 Codex 설정만 변경할 수 있습니다."
   }
   val text = if (Files.exists(path)) Files.readString(path) else ""
-  val updated = updateHookConfig(text, action)
+  val command = if (script == "python") "guidebook post-tool-use" else linuxCommand
+  val previous =
+      if (script == "python" && action == "install") {
+        val legacy =
+            "pwsh -NoProfile -NonInteractive -File \"" +
+                Path.of(
+                    System.getProperty("user.home"),
+                    "AppData",
+                    "Local",
+                    "LyghtKit",
+                    "guidebook",
+                    "hooks",
+                    "post-tool-use.ps1",
+                ) +
+                "\""
+        updateHookConfig(updateHookConfig(text, "uninstall", linuxCommand), "uninstall", legacy)
+      } else text
+  val updated = updateHookConfig(previous, action, command)
   if (text != updated) {
     val temp = Files.createTempFile(path.parent, ".guidebook-", ".toml")
     try {
@@ -44,8 +66,13 @@ private fun parse(text: String) =
       require(!it.hasErrors()) { "Codex 설정에 잘못된 TOML이 있습니다." }
     }
 
-internal fun updateHookConfig(text: String, action: String): String {
+internal fun updateHookConfig(
+    text: String,
+    action: String,
+    command: String = linuxCommand,
+): String {
   require(action == "install" || action == "uninstall")
+  val block = block(command).let { if (text.contains("\r\n")) it.replace("\n", "\r\n") else it }
   val groups = parse(text).getArray("hooks.PostToolUse")
   if (groups != null) {
     for (index in 0 until groups.size()) {

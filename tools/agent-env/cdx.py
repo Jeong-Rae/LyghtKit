@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import curses
+import shutil
 import json
 import os
 import subprocess
@@ -48,102 +48,19 @@ def replace_auth(source):
             f.close()
 
             temp.replace(TARGET)
-
-            fd = os.open(CODEX_HOME, os.O_RDONLY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-
         finally:
             temp.unlink(missing_ok=True)
 
 
-def select_account(stdscr, accounts):
-    try:
-        curses.curs_set(0)
-    except curses.error:
-        pass
-
-    marker_style = curses.A_BOLD
-
-    if curses.has_colors():
-        try:
-            curses.start_color()
-            curses.use_default_colors()
-            curses.init_pair(1, curses.COLOR_CYAN, -1)
-            marker_style |= curses.color_pair(1)
-        except curses.error:
-            pass
-
-    selected = 0
-    offset = 0
-
+def select_account(accounts):
+    for index, (name, _) in enumerate(accounts, 1):
+        print(f"[{index}] {name}")
     while True:
-        stdscr.erase()
-        height, width = stdscr.getmaxyx()
-
-        if height < 5 or width < 10:
-            stdscr.refresh()
-
-            if stdscr.getch() in (ord("q"), 27):
-                return None
-
-            continue
-
-        visible = height - 4
-
-        offset = max(
-            0,
-            min(offset, selected),
-            selected - visible + 1,
-        )
-
-        stdscr.addnstr(
-            0, 1,
-            "Codex accounts",
-            width - 2,
-            curses.A_BOLD,
-        )
-
-        for row, i in enumerate(
-            range(offset, min(len(accounts), offset + visible)),
-            start=2,
-        ):
-            name, _ = accounts[i]
-            active = i == selected
-
-            if active:
-                stdscr.addstr(row, 1, "❯", marker_style)
-
-            stdscr.addnstr(
-                row, 3,
-                name,
-                width - 4,
-                curses.A_BOLD if active else curses.A_NORMAL,
-            )
-
-        stdscr.addnstr(
-            height - 1, 1,
-            "↑↓ Navigate · Enter Switch · Esc Quit",
-            width - 2,
-            curses.A_DIM,
-        )
-
-        stdscr.refresh()
-        key = stdscr.getch()
-
-        if key in (curses.KEY_UP, ord("k")):
-            selected = (selected - 1) % len(accounts)
-
-        elif key in (curses.KEY_DOWN, ord("j")):
-            selected = (selected + 1) % len(accounts)
-
-        elif key in (10, 13, curses.KEY_ENTER):
-            return accounts[selected]
-
-        elif key in (ord("q"), 27):
+        choice = input("Select an account (Enter to cancel): ").strip()
+        if choice in ("", "q"):
             return None
+        if choice.isdecimal() and 1 <= int(choice) <= len(accounts):
+            return accounts[int(choice) - 1]
 
 
 def switch():
@@ -158,16 +75,19 @@ def switch():
         return 1
 
     try:
-        selected = curses.wrapper(select_account, accounts)
+        selected = select_account(accounts)
 
         if selected is None:
             return 0
 
         name, source = selected
+        codex = shutil.which("codex")
+        if not codex:
+            raise FileNotFoundError("codex")
         replace_auth(source)
 
         try:
-            subprocess.run(["codex", "app-server", "daemon", "restart"], check=True)
+            subprocess.run([codex, "app-server", "daemon", "restart"], check=True)
         except (OSError, subprocess.CalledProcessError) as e:
             print(f"Updated auth.json, but daemon restart failed: {e}", file=sys.stderr)
             return 1
@@ -175,10 +95,10 @@ def switch():
         print(f"Switched to {name}")
         return 0
 
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         return 130
 
-    except (OSError, ValueError, curses.error) as e:
+    except (OSError, ValueError) as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
