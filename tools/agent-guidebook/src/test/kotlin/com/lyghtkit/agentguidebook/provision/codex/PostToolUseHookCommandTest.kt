@@ -35,6 +35,25 @@ class PostToolUseHookCommandTest :
         }
       }
 
+      test("통합 설치의 Hook 등록은 SessionStart를 추가하고 해제 시 함께 제거합니다") {
+        val path = Files.createTempFile("guidebook-hooks-", ".toml")
+        try {
+          val existing = "model = 'example'\n"
+          Files.writeString(path, existing)
+          registerHook(path, "install", "python")
+          val installed = Files.readString(path)
+          installed shouldContain "[[hooks.SessionStart]]"
+          installed shouldContain "guidebook session-start"
+          installed shouldContain "guidebook post-tool-use"
+          registerHook(path, "install", "python")
+          Files.readString(path) shouldBe installed
+          registerHook(path, "uninstall", "python")
+          Files.readString(path) shouldBe existing
+        } finally {
+          Files.delete(path)
+        }
+      }
+
       test("서버가 없으면 입력을 처리하지 않고 실패합니다") {
         val directory = Files.createTempDirectory("missing server ")
         try {

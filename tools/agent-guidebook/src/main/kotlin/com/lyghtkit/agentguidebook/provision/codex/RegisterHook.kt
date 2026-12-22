@@ -8,17 +8,18 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import org.tomlj.Toml
 
 private const val linuxCommand = "\"\$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh\""
-private const val matcher = "^(apply_patch|Bash)$"
+private const val postToolMatcher = "^(apply_patch|Bash)$"
+private const val sessionMatcher = "^(startup|resume)$"
 
-private fun block(command: String) =
+private fun block(command: String, event: String, matcher: String) =
     """
-    [[hooks.PostToolUse]]
+    [[hooks.$event]]
     matcher = "$matcher"
 
-    [[hooks.PostToolUse.hooks]]
+    [[hooks.$event.hooks]]
     type = "command"
     command = ${tomlString(command)}
-    timeout = 10
+    timeout = ${if (event == "SessionStart") 25 else 10}
 """
         .trimIndent() + "\n"
 
@@ -48,7 +49,17 @@ internal fun registerHook(path: Path, action: String, script: String? = null) {
                 "\""
         updateHookConfig(updateHookConfig(text, "uninstall", linuxCommand), "uninstall", legacy)
       } else text
-  val updated = updateHookConfig(previous, action, command)
+  val postToolUse = updateHookConfig(previous, action, command)
+  val updated =
+      if (script == "python") {
+        updateHookConfig(
+            postToolUse,
+            action,
+            "guidebook session-start",
+            "SessionStart",
+            sessionMatcher,
+        )
+      } else postToolUse
   if (text != updated) {
     val temp = Files.createTempFile(path.parent, ".guidebook-", ".toml")
     try {
@@ -70,10 +81,15 @@ internal fun updateHookConfig(
     text: String,
     action: String,
     command: String = linuxCommand,
+    event: String = "PostToolUse",
+    matcher: String = postToolMatcher,
 ): String {
   require(action == "install" || action == "uninstall")
-  val block = block(command).let { if (text.contains("\r\n")) it.replace("\n", "\r\n") else it }
-  val groups = parse(text).getArray("hooks.PostToolUse")
+  val block =
+      block(command, event, matcher).let {
+        if (text.contains("\r\n")) it.replace("\n", "\r\n") else it
+      }
+  val groups = parse(text).getArray("hooks.$event")
   if (groups != null) {
     for (index in 0 until groups.size()) {
       val group = groups.getTable(index)

@@ -18,16 +18,25 @@ def read_exact(stream, size):
 def post_tool_use():
     if os.getenv("GUIDEBOOK_EVALUATOR") == "1":
         return 0
+    code, body = exchange(sys.stdin.buffer.read())
+    output = sys.stderr if code else sys.stdout
+    output.buffer.write(body)
+    return code
+
+
+def exchange(event, timeout=8):
     import hmac
     import socket
     import struct
     import time
 
-    event = sys.stdin.buffer.read()
     port, key = ENDPOINT.read_text(encoding="ascii").split()
+    port = int(port)
     secret = bytes.fromhex(key)
+    if not 1 <= port <= 65535 or len(secret) != 32:
+        raise ValueError("Guidebook 서버 주소가 올바르지 않습니다.")
     nonce = os.urandom(32)
-    with socket.create_connection(("127.0.0.1", int(port)), timeout=8) as conn:
+    with socket.create_connection(("127.0.0.1", port), timeout=timeout) as conn:
         with conn.makefile("rb") as stream:
             conn.sendall(nonce)
             challenge = nonce + read_exact(stream, 32)
@@ -39,14 +48,62 @@ def post_tool_use():
             conn.sendall(event)
             conn.shutdown(socket.SHUT_WR)
             code, size = struct.unpack(">BI", read_exact(stream, 5))
-            output = sys.stderr if code else sys.stdout
-            output.buffer.write(read_exact(stream, size))
-            return code
+            return code, read_exact(stream, size)
+
+
+def java_command(*arguments):
+    return [
+        "java", "-cp", str(APP / "lib" / "*"),
+        "com.lyghtkit.agentguidebook.provision.codex.MainKt", *arguments,
+    ]
+
+
+def server_command():
+    ENDPOINT.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if ENDPOINT.parent.is_symlink() or ENDPOINT.parent.is_junction():
+        raise ValueError("Guidebook 서버 디렉터리에 링크를 사용할 수 없습니다.")
+    return java_command("loopback", ENDPOINT)
+
+
+def server_ready():
+    try:
+        code, _ = exchange(b'{"hook_event_name":"PostToolUse","tool_name":"Read"}', timeout=0.25)
+        return code == 0
+    except (OSError, ValueError):
+        return False
+
+
+def start_server():
+    import subprocess
+    import time
+
+    if os.getenv("GUIDEBOOK_EVALUATOR") == "1":
+        return 0
+    command = server_command()
+    if server_ready():
+        return 0
+    if sys.platform == "win32":
+        options = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    else:
+        options = {"start_new_session": True}
+    # The server's file lock lets just one listener start across concurrent sessions.
+    subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, **options,
+    )
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if server_ready():
+            return 0
+        time.sleep(0.1)
+    raise OSError("Guidebook 서버가 시작되지 않았습니다. guidebook 명령으로 시작 오류를 확인하세요.")
 
 
 def main(args):
     if args == ["post-tool-use"]:
         return post_tool_use()
+    if args == ["session-start"]:
+        return start_server()
 
     import argparse
     import subprocess
@@ -57,10 +114,7 @@ def main(args):
         ).strip())
 
     def launch(*arguments):
-        return subprocess.call([
-            "java", "-cp", str(APP / "lib" / "*"),
-            "com.lyghtkit.agentguidebook.provision.codex.MainKt", *arguments
-        ])
+        return subprocess.call(java_command(*arguments))
 
     parser = argparse.ArgumentParser(prog="guidebook", description="Guidebook App Server")
     options = parser.add_mutually_exclusive_group()
@@ -72,6 +126,7 @@ def main(args):
     commands = parser.add_subparsers(dest="command")
     hook = commands.add_parser("hook", help="hook install 또는 hook uninstall")
     hook.add_argument("action", choices=["install", "uninstall"])
+    commands.add_parser("session-start", help="로컬 Guidebook 서버가 꺼져 있으면 시작")
     research = commands.add_parser("research").add_subparsers(dest="action", required=True)
     research.add_parser("investigate")
     research.add_parser("score").add_argument("directory")
@@ -112,10 +167,7 @@ def main(args):
     if parsed.socket:
         parsed.socket.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         return launch("socket", parsed.socket.absolute())
-    ENDPOINT.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if ENDPOINT.parent.is_symlink() or ENDPOINT.parent.is_junction():
-        raise ValueError("Guidebook 서버 디렉터리에 링크를 사용할 수 없습니다.")
-    return launch("loopback", ENDPOINT)
+    return subprocess.call(server_command())
 
 
 if __name__ == "__main__":
