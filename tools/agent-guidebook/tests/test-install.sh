@@ -39,7 +39,14 @@ cat install.sh | sh
 test -x "$HOME/.local/bin/guidebook"
 cli="$HOME/.local/bin/guidebook"
 hook="$HOME/.local/share/agent-guidebook/hooks/post-tool-use.sh"
-"$cli" --help | grep -F 'hook install'
+"$cli" --help > "$work/user-help"
+grep -F 'hook install' "$work/user-help"
+grep -F 'dev --help' "$work/user-help"
+"$cli" dev --help > "$work/dev-help"
+for command in investigate score snapshot-plan evaluate notify; do
+  grep -Eq "^[[:space:]]+$command([[:space:]]|$)" "$work/dev-help"
+  if grep -Fq "$command" "$work/user-help"; then exit 1; fi
+done
 "$cli" --version | grep -E '^guidebook [0-9]'
 git init --quiet "$work/repo"
 config="$work/repo/.codex/config.toml"

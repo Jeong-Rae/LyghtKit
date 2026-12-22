@@ -1,5 +1,6 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
+import com.lyghtkit.agentguidebook.cli.resolveDevCommand
 import com.lyghtkit.agentguidebook.http.localHttp
 import com.lyghtkit.agentguidebook.requirePrivate
 import com.lyghtkit.agentguidebook.snapshot.plan
@@ -10,6 +11,7 @@ import kotlin.system.exitProcess
 fun main(args: Array<String>) {
   try {
     when (args.firstOrNull()) {
+      "dev" -> exitProcess(resolveDevCommand(args.drop(1).toTypedArray()))
       "version" ->
           println("guidebook ${HookApplication::class.java.`package`.implementationVersion}")
       "private-file" -> requirePrivate(Path.of(args[1]))

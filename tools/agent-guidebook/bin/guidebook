@@ -15,11 +15,7 @@ usage() {
   guidebook --http [--port PORT] [--project PATH]
   guidebook hook install
   guidebook hook uninstall
-  guidebook research investigate
-  guidebook research score DIR
-  guidebook snapshot plan FILE...
-  guidebook snapshot evaluate --model MODEL [OPTIONS]
-  guidebook notify
+  guidebook dev --help
   guidebook -h|--help
   guidebook -V|--version
 
@@ -44,6 +40,25 @@ run_python() {
     fail '이 명령에는 Python 3.11 이상이 필요합니다.'
   exec python3 "$@"
 }
+
+case "${1-}" in
+  dev)
+    exec {command_fd}< <("$launcher" "$@" </dev/null)
+    parser_pid=$!
+    mapfile -d '' -t command <&"$command_fd"
+    exec {command_fd}<&-
+    wait "$parser_pid"
+    set -- "${command[@]}"
+    case "$1" in
+      help) printf '%s' "$2"; exit 0 ;;
+      investigate|score) set -- research "$@" ;;
+      snapshot-plan) shift; set -- snapshot plan "$@" ;;
+      evaluate) set -- snapshot "$@" ;;
+      notify) ;;
+      *) invalid ;;
+    esac
+    ;;
+esac
 
 case "${1-}" in
   -h|--help) (( $# == 1 )) || invalid; usage; exit 0 ;;
