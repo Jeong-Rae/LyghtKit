@@ -1,4 +1,5 @@
-"""Install the three LyghtKit commands using only Python and the Gradle wrappers."""
+"""Install the three LyghtKit commands using the Gradle wrappers."""
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,12 +12,12 @@ BIN = PREFIX / "bin"
 APP = PREFIX / "share" / "lyghtkit"
 
 
-def build(tool):
+def build(tool, task="installDist"):
     directory = TOOLS / tool
     wrapper = shutil.which(str(directory / "gradlew"))
     if not wrapper:
         raise FileNotFoundError(directory / "gradlew")
-    subprocess.run([wrapper, "-Porg.gradle.java.installations.fromEnv=JDK17", "installDist"],
+    subprocess.run([wrapper, "-Porg.gradle.java.installations.fromEnv=JDK17", task],
                    cwd=directory, check=True)
     return directory / "build" / "install" / tool
 
@@ -37,16 +38,26 @@ def write_command(name, executable, script):
     )
 
 
-def install():
+def install(guidebook_client=None):
     if sys.version_info < (3, 13):
         sys.exit("Python 3.13 이상이 필요합니다.")
+    windows = sys.platform == "win32"
+    if guidebook_client is not None and (not windows or not guidebook_client.is_file()):
+        sys.exit("--guidebook-client에는 Windows용 실행 파일의 경로를 지정하세요.")
+    build_client = windows and guidebook_client is None
+    if build_client and not shutil.which("native-image"):
+        sys.exit("Windows용 Guidebook 클라이언트를 빌드하려면 GraalVM 25의 native-image를 PATH에 추가하세요.")
     workflow = build("workflow")
-    guidebook = build("agent-guidebook")
+    guidebook = build("agent-guidebook", "nativeClient" if build_client else "installDist")
+    if build_client:
+        guidebook_client = TOOLS / "agent-guidebook" / "build" / "guidebook-client.exe"
     BIN.mkdir(parents=True, exist_ok=True)
     APP.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=APP) as temporary:
         stage = Path(temporary)
         shutil.copytree(guidebook / "lib", stage / "lib")
+        if guidebook_client is not None:
+            shutil.copy2(guidebook_client, stage / "guidebook-client.exe")
         shutil.copytree(workflow / "lib", stage / "workflow")
         shutil.copy2(TOOLS / "workflow" / "workflow.py", stage)
         for source in (TOOLS / "agent-guidebook" / "bin").glob("*.py"):
@@ -75,4 +86,7 @@ def install():
 
 
 if __name__ == "__main__":
-    install()
+    parser = argparse.ArgumentParser(description="Install LyghtKit")
+    parser.add_argument("--guidebook-client", type=Path, metavar="PATH",
+                        help="같은 릴리스에서 받은 Windows용 Guidebook 클라이언트")
+    install(parser.parse_args().guidebook_client)

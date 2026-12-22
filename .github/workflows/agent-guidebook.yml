@@ -5,6 +5,8 @@ on:
       - "tools/agent-guidebook/**"
       - "!tools/agent-guidebook/**/*.md"
       - "install.sh"
+      - "install.py"
+      - ".github/workflows/agent-guidebook.yml"
   push:
     branches: [develop]
     tags: ["guidebook-v*"]
@@ -12,6 +14,8 @@ on:
       - "tools/agent-guidebook/**"
       - "!tools/agent-guidebook/**/*.md"
       - "install.sh"
+      - "install.py"
+      - ".github/workflows/agent-guidebook.yml"
 
 permissions:
   contents: read
@@ -39,6 +43,43 @@ jobs:
           cache: gradle
       - run: ./gradlew test spotlessCheck
       - run: PYTHONPATH=bin python3 -B -m unittest discover -s tests
+
+  verify-windows:
+    if: github.event.deleted != true
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          version: "25.0"
+          distribution: graalvm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Install LyghtKit with the Windows client
+        run: python -B install.py
+        env:
+          JDK17: ${{ env.JAVA_HOME_17_X64 }}
+      - name: Verify the installed Windows hook
+        run: python -B -m unittest discover -s tools/agent-guidebook/tests -p test_python_hook.py
+        env:
+          GUIDEBOOK_TEST_WINDOWS_INSTALL: '1'
+      - name: Prepare the verified Windows client
+        if: startsWith(github.ref, 'refs/tags/guidebook-v')
+        run: Copy-Item tools/agent-guidebook/build/guidebook-client.exe guidebook-client-windows-x64.exe
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/guidebook-v')
+        with:
+          name: guidebook-client-windows-x64
+          path: guidebook-client-windows-x64.exe
+          if-no-files-found: error
 
   package:
     needs: verify
@@ -75,7 +116,7 @@ jobs:
           if-no-files-found: error
 
   draft-release:
-    needs: package
+    needs: [package, verify-windows]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/guidebook-v')
     runs-on: ubuntu-24.04
     permissions:
@@ -84,6 +125,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: agent-guidebook-linux-x64
+      - uses: actions/download-artifact@v8
+        with:
+          name: guidebook-client-windows-x64
       - name: Attach verified files to the tag's draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,8 +135,10 @@ jobs:
         run: |
           archive=agent-guidebook-linux-x64.tar.gz
           sha256sum -c "$archive.sha256"
+          windows=guidebook-client-windows-x64.exe
+          sha256sum "$windows" > "$windows.sha256"
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes
           fi
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
-          gh release upload "$GITHUB_REF_NAME" "$archive" "$archive.sha256" --clobber
+          gh release upload "$GITHUB_REF_NAME" "$archive" "$archive.sha256" "$windows" "$windows.sha256" --clobber
