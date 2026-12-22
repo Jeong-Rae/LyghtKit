@@ -14,37 +14,37 @@ Jeong-Rae(lyght-dev)가 클라우드 작업 공간에서 쓰는 개발 도구와
 
 Bash, Git, JDK 25, 24, 17, Python 3을 사용합니다. PR은 GitHub CLI 인증이 필요합니다.
 
-### Python으로 cdx, Guidebook, Workflow 설치
+## Guidebook 설치
 
-Windows와 Linux에서 Python 3.13 이상, Git, JDK 25와 JDK 17을 준비합니다.
-기본 Java는 JDK 25로 지정합니다. Gradle이 JDK 17을 찾지 못하면 환경 변수 `JDK17`에 해당 경로를 지정합니다.
+Linux x64와 Windows x64에서 최신 정식 릴리스의 GraalVM 실행 파일 하나를 설치합니다. 서버와 Hook에 별도 Java나 Python 설치가 필요하지 않습니다. 저장소 작업에는 Git을 사용합니다.
+
+Linux에서 실행합니다.
 
 ```sh
-python install.py
+curl -fsSL https://tool.jeongrae.me/guidebook/ | sh
 ```
 
-Windows x64에서 소스로 설치하려면 [GraalVM 25의 Native Image와 MSVC 빌드 도구](https://www.graalvm.org/jdk25/getting-started/windows/)를 준비합니다.
-`native-image`를 PATH에 추가하면 설치 시 `guidebook-client.exe`를 빌드합니다.
-같은 Guidebook 릴리스의 소스와 `guidebook-client-windows-x64.exe`를 받았다면 다운로드한 파일을 지정해 설치할 수 있습니다.
+Windows PowerShell 7에서 실행합니다.
 
 ```powershell
-python install.py --guidebook-client .\guidebook-client-windows-x64.exe
+curl.exe -fsSL https://tool.jeongrae.me/guidebook/pwsh | pwsh
 ```
 
-이미 등록한 `guidebook post-tool-use` Hook은 재등록 없이 설치된 실행 파일을 사용합니다.
+설치기는 SHA-256을 대조하고 사용자 홈의 `.local/bin`에 실행 파일을 저장합니다. 업데이트할 때는 실행 중인 Guidebook 서버를 종료하고 같은 명령을 실행합니다. Linux에서는 이 디렉터리를 PATH에 추가합니다. Windows에서는 새 터미널을 엽니다.
 
-설치기는 프로젝트별 Gradle Wrapper로 JVM 배포본을 빌드하고 사용자 홈의 `.local/bin`에 명령을 설치합니다.
-이 디렉터리를 PATH에 추가합니다. Python 표준 라이브러리만 사용합니다.
-재설치할 때는 실행 중인 Guidebook 서버를 먼저 종료합니다.
+사용할 Git 저장소에서 다음 명령을 실행합니다.
 
-- `cdx switch`로 Codex 설정 디렉터리의 `key.*.json` 중 사용할 계정 선택
-- `workflow --help`로 작업 공간과 PR 관리 명령 확인
-- `guidebook`으로 서버 시작 후 다른 터미널에서 대상 저장소로 이동해 `guidebook hook install` 실행
-- Codex의 `/hooks`에서 등록한 Hook을 확인하고 신뢰
+```sh
+guidebook --version
+guidebook --help
+guidebook hook install
+```
 
-Python Hook은 로컬 서버와 서로 인증한 후 변경 이벤트를 보냅니다. 한 서버가 여러 저장소를 처리합니다.
-서버의 임시 포트와 인증 정보는 사용자 홈의 `.cache/agent-guidebook/endpoint`에 저장합니다.
-기존 Linux 릴리스의 Unix 소켓 클라이언트는 기존 서버와 함께 사용합니다.
+Codex의 `/hooks`에서 SessionStart와 PostToolUse Hook을 확인하고 신뢰합니다. 기존 사용자는 저장소마다 등록 명령을 다시 실행합니다. 세션을 시작하거나 재개할 때 Guidebook 서버가 자동으로 시작합니다. 등록을 해제하려면 `guidebook hook uninstall`을 실행합니다.
+
+## cdx와 Workflow 설치
+
+Python 3.13 이상과 Git, JDK 25를 준비하고 `python install.py`를 실행합니다. 사용자 홈의 `.local/bin`을 PATH에 추가합니다.
 
 ### Linux 설치
 

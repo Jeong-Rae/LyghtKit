@@ -32,9 +32,10 @@ internal fun registerHook(path: Path, action: String, script: String? = null) {
     "일반 파일인 Codex 설정만 변경할 수 있습니다."
   }
   val text = if (Files.exists(path)) Files.readString(path) else ""
-  val command = if (script == "python") "guidebook post-tool-use" else linuxCommand
+  val direct = script == "native" || script == "python"
+  val command = if (direct) "guidebook post-tool-use" else linuxCommand
   val previous =
-      if (script == "python" && action == "install") {
+      if (direct && action == "install") {
         val legacy =
             "pwsh -NoProfile -NonInteractive -File \"" +
                 Path.of(
@@ -51,7 +52,7 @@ internal fun registerHook(path: Path, action: String, script: String? = null) {
       } else text
   val postToolUse = updateHookConfig(previous, action, command)
   val updated =
-      if (script == "python") {
+      if (direct) {
         updateHookConfig(
             postToolUse,
             action,

@@ -1,42 +1,31 @@
 #!/bin/sh
-# Run via curl | sh. Only invoke main once the entire script has arrived.
 set -eu
 
-fail() {
-    printf 'Guidebook: %s\n' "$*" >&2
-    exit 1
-}
-
 main() {
-    [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || fail "Linux x86-64가 필요합니다."
-    : "${HOME:?HOME is required}"
-    for tool in curl tar sha256sum mktemp bash install git flock setsid timeout; do
-        command -v "$tool" >/dev/null || fail "$tool 명령이 필요합니다."
-    done
-    bash -c '(( BASH_VERSINFO[0] >= 5 ))' || fail "Bash 5 이상이 필요합니다."
-    java=$(command -v java) || java=${JAVA_HOME:+$JAVA_HOME/bin/java}
-    [ -n "$java" ] || fail "Java를 찾을 수 없습니다. PATH 또는 JAVA_HOME을 확인하세요."
-    java_version=$("$java" -version 2>&1) || fail "Java를 실행할 수 없습니다. ($java)"
-    java_major=$(printf '%s\n' "$java_version" | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -n 1)
-    [ "${java_major:-0}" -ge 17 ] || fail "Java 17 이상이 필요합니다."
-
-    archive=agent-guidebook-linux-x64.tar.gz
-    url=https://github.com/Jeong-Rae/LyghtKit/releases/latest/download
-    tmp=$(mktemp -d)
+    [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || { echo 'Linux x64 required' >&2; exit 1; }
+    bin="${HOME:?}/.local/bin"
+    mkdir -p "$bin"
+    tmp=$(mktemp -d "$bin/.guidebook.XXXXXXXX")
     trap 'rm -rf -- "$tmp"' EXIT
     trap 'exit 1' HUP INT TERM
     (
         cd "$tmp"
-        for file in "$archive.sha256" "$archive"; do
+        asset=guidebook-linux-x64
+        url=https://github.com/Jeong-Rae/LyghtKit/releases/latest/download
+        for file in "$asset.sha256" "$asset"; do
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$file" "$url/$file"
         done
-        [ "$(sha256sum "$archive")" = "$(cat "$archive.sha256")" ] || fail "SHA-256 검증에 실패했습니다."
-        tar -xzf "$archive"
-        minimum=$(cat agent-guidebook/bin/java-min-version) || fail "새 Guidebook 패키지가 필요합니다."
-        [ "$java_major" -ge "$minimum" ] || fail "이 릴리스에는 Java $minimum 이상이 필요합니다. ($java: Java $java_major)"
-        bash agent-guidebook/bin/install-local.sh
+        [ "$(sha256sum "$asset")" = "$(cat "$asset.sha256")" ] || { echo 'SHA-256 mismatch' >&2; exit 1; }
+        [ "$(od -An -tx1 -N4 "$asset" | tr -d ' ')" = 7f454c46 ] || exit 1
+        chmod 755 "$asset"
+        "./$asset" --version
+        mv -fT "$asset" "$bin/guidebook"
     )
-    printf 'Guidebook 설치 완료. 사용할 Git 저장소에서 Hook을 등록하세요.\n  "%s/.local/bin/guidebook" hook install\n' "$HOME"
+    echo "Installed $bin/guidebook"
+    case ":$PATH:" in
+        *":$bin:"*) ;;
+        *) echo 'Add $HOME/.local/bin to PATH.' ;;
+    esac
 }
 
 main

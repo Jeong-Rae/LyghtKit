@@ -7,7 +7,12 @@ plugins {
 
 group = "com.lyghtkit.agentguidebook"
 
-version = "0.0.1-SNAPSHOT"
+version =
+    providers
+        .fileContents(layout.projectDirectory.file("src/main/resources/guidebook.version"))
+        .asText
+        .get()
+        .trim()
 
 tasks.jar { manifest.attributes("Implementation-Version" to project.version) }
 
@@ -109,12 +114,12 @@ spotless {
 
 val windows = System.getProperty("os.name").startsWith("Windows")
 
-tasks.register<Exec>("nativeClient") {
+tasks.register<Exec>("nativeGuidebook") {
   dependsOn("installDist")
   val installation = layout.buildDirectory.dir("install/agent-guidebook")
-  val binary = layout.buildDirectory.file("guidebook-client")
-  val executable = if (windows) "guidebook-client.exe" else "guidebook-client"
-  val client = if (windows) "LoopbackClient" else "SocketClient"
+  val binary = layout.buildDirectory.file("guidebook")
+  val executable = if (windows) "guidebook.exe" else "guidebook"
+  val client = "Guidebook"
   inputs.dir(installation)
   inputs.property("client", client)
   outputs.file(layout.buildDirectory.file(executable))
@@ -124,8 +129,10 @@ tasks.register<Exec>("nativeClient") {
       "-Ob",
       "-march=compatibility",
       "--no-fallback",
-      "-J-Xmx2400m",
-      "--parallelism=2",
+      "-J-Xmx4800m",
+      "-H:IncludeResources=guidebook.version",
+      "-Dfile.encoding=UTF-8",
+      "--parallelism=4",
       "-o",
       binary.get().asFile.absolutePath,
   )
@@ -139,39 +146,4 @@ tasks.register<Exec>("nativeClient") {
         listOf("-cp", classpath, "com.lyghtkit.agentguidebook.provision.codex.$client")
       }
   )
-}
-
-tasks.register<Tar>("releaseTar") {
-  onlyIf("Linux release packaging") { !windows }
-  dependsOn("nativeClient")
-  archiveFileName.set("agent-guidebook-linux-x64.tar.gz")
-  compression = Compression.GZIP
-  filesMatching(
-      listOf("**/*.sh", "**/guidebook", "**/bin/agent-guidebook", "**/guidebook-client")
-  ) {
-    permissions { unix("rwxr-xr-x") }
-  }
-  destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-  into("agent-guidebook") {
-    from("bin") {
-      into("bin")
-      include(
-          "guidebook",
-          "install-local.sh",
-          "java-min-version",
-          "score.py",
-          "snapshot_worker.py",
-          "snapshot_mail.py",
-          "worker_lock.py",
-          "inspect-db.sh",
-      )
-    }
-    from(layout.buildDirectory.dir("install/agent-guidebook")) {
-      into("build/install/agent-guidebook")
-    }
-    from(layout.buildDirectory.file("guidebook-client")) {
-      into("build")
-    }
-    from("README.md")
-  }
 }
