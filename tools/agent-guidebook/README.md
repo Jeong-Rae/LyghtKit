@@ -4,7 +4,7 @@ Codex가 Git 저장소에서 파일을 변경하면 Guidebook이 관련 지침�
 
 ## 설치와 실행
 
-Linux x86-64에서 Java 17 이상, Git, Bash 5 이상, GNU coreutils, flock, curl, tar와 Codex CLI를 준비합니다.
+Linux x86-64에서 Java 17 이상, Git, Bash 5 이상, GNU coreutils, flock, setsid, curl, tar와 Codex CLI를 준비합니다.
 설치 스크립트와 Guidebook 실행기는 `PATH`에서 Java를 먼저 찾습니다. `PATH`에 Java가 없으면 `JAVA_HOME/bin/java`를 사용합니다.
 
 기본 설치, 서버 실행과 Hook 등록은 셸과 JVM으로 처리합니다. 조사 결과 채점(`research score`), Codex 평가(`snapshot evaluate`), 메일 발송(`notify`)에는 Python 3.11 이상이 필요합니다.
@@ -19,17 +19,9 @@ curl -fsSL https://tool.jeongrae.me/guidebook | sh
 
 설치 스크립트는 최신 공개 릴리스의 SHA-256을 확인하고 현재 사용자의 `~/.local`에 설치합니다. 업데이트할 때는 서버를 먼저 종료한 뒤 같은 명령을 실행합니다.
 
-### 2. 서버 시작
+### 2. 저장소에 Codex Hook 등록
 
-```sh
-"$HOME/.local/bin/guidebook"
-```
-
-서버 터미널을 열어 둡니다. 같은 사용자의 여러 Git 저장소가 이 서버를 공유합니다. 서버를 종료하려면 Ctrl+C를 누릅니다.
-
-### 3. 저장소에 Codex Hook 등록
-
-다른 터미널에서 Guidebook을 사용할 Git 저장소로 이동한 뒤 다음 명령을 실행합니다.
+Guidebook을 사용할 Git 저장소에서 다음 명령을 실행합니다.
 
 ```sh
 "$HOME/.local/bin/guidebook" hook install
@@ -52,7 +44,7 @@ tar -xzf agent-guidebook-linux-x64.tar.gz
 agent-guidebook/bin/install-local.sh
 ```
 
-설치가 끝나면 [서버 시작](#2-서버-시작)부터 같은 절차를 따릅니다. SQLite 조회 도구는 압축을 푼 디렉터리의 `bin/inspect-db.sh`입니다.
+설치가 끝나면 [저장소에 Codex Hook을 등록](#2-저장소에-codex-hook-등록)합니다. SQLite 조회 도구는 압축을 푼 디렉터리의 `bin/inspect-db.sh`입니다.
 
 Guidebook 코드나 설치 스크립트가 바뀐 PR과 develop 푸시에서는 테스트와 전체 포맷 검사를 실행합니다. `guidebook-v*` 태그를 푸시하면 패키지를 만들고 설치를 검증한 뒤 체크섬과 함께 초안 릴리스에 첨부합니다. 같은 태그를 다시 실행하면 초안의 같은 이름 파일만 교체합니다. 로컬에서는 `tools/agent-guidebook`에서 GraalVM 25로 `./gradlew --no-daemon releaseTar`를 실행합니다.
 
@@ -145,7 +137,9 @@ content: content.md
 
 ## Unix 소켓 서버 운영
 
-`guidebook`은 포그라운드에서 `~/.cache/agent-guidebook/server.sock`을 엽니다. 서버는 요청의 `cwd`에서 가장 가까운 Git 루트를 찾아 지침을 읽습니다. 여러 저장소가 한 서버를 공유할 수 있습니다. 같은 세션과 지침 ID는 저장소를 옮겨도 한 번만 제공합니다.
+Codex Hook은 기본 소켓에 서버가 없으면 백그라운드에서 시작합니다. 여러 저장소가 `~/.cache/agent-guidebook/server.sock`을 공유하며, 시작 로그는 같은 디렉터리의 `server.log`에 기록합니다. 포그라운드에서 운영하려면 `guidebook`을 실행합니다.
+
+서버는 요청의 `cwd`에서 가장 가까운 Git 루트를 찾아 지침을 읽습니다. 같은 세션과 지침 ID는 저장소를 옮겨도 한 번만 제공합니다.
 
 다른 소켓을 쓰려면 현재 사용자가 소유한 권한 700 디렉터리를 지정합니다. 서버를 실행할 터미널에서 다음 명령을 사용합니다.
 
@@ -162,7 +156,7 @@ codex
 
 서버가 없거나 연결에 실패하면 Hook이 표준 오류에 원인을 출력하고 실패합니다. 클라이언트는 8초 후 종료 신호를 보내고 1초 더 지나면 강제 종료합니다. 연결이 끊겨도 DB 기록은 남을 수 있어 자동으로 재시도하지 않습니다.
 
-서버 시작과 종료는 `Guidebook INFO`, 오류는 `Guidebook ERROR`로 표준 오류에 기록합니다. 같은 소켓이나 같은 HTTP 포트로 중복 실행할 수 없습니다. Ctrl+C 또는 SIGTERM으로 종료하면 소켓을 정리합니다. 강제 종료로 남은 소켓은 다시 시작할 때 정리합니다. 데몬 실행과 자동 재시작은 systemd 등 외부 프로세스 관리자에서 설정합니다.
+서버 시작과 종료는 `Guidebook INFO`, 오류는 `Guidebook ERROR`로 표준 오류에 기록합니다. 같은 소켓이나 같은 HTTP 포트로 중복 실행할 수 없습니다. Ctrl+C 또는 SIGTERM으로 종료하면 소켓을 정리합니다. 강제 종료로 남은 소켓은 다음 시작에서 정리합니다. 별도 소켓이나 자체 서비스로 실행할 때도 시작 명령은 `guidebook`입니다.
 
 ## 호출별 시간 측정
 

@@ -62,9 +62,39 @@ if (cd "$work/repo"; "$cli" hook install </dev/null 2>/dev/null); then exit 1; f
 grep -Fxq '[invalid' "$config"
 
 unset GUIDEBOOK_SOCKET GUIDEBOOK_EVALUATOR
-if "$hook" </dev/null 2>"$work/error"; then exit 1; fi
-grep -F 'Guidebook ERROR' "$work/error"
 socket="$HOME/.cache/agent-guidebook/server.sock"
+mv "$cli" "$cli.real"
+cat > "$cli" <<'MOCK'
+#!/bin/sh
+echo "$$" > "$HOME/server.pid"
+exec "$0.real" "$@"
+MOCK
+chmod +x "$cli"
+event='{"hook_event_name":"PostToolUse","tool_name":"Read"}'
+printf '%s\n' "$event" | "$hook" &
+first_hook=$!
+printf '%s\n' "$event" | "$hook"
+wait "$first_hook"
+server=$(cat "$HOME/server.pid")
+printf '%s\n' "$event" | "$hook"
+test "$(cat "$HOME/server.pid")" = "$server"
+kill -KILL "$server"
+for _ in {1..100}; do
+  if flock -n "$socket.lock" true; then break; fi
+  sleep 0.05
+done
+test -S "$socket"
+printf '%s\n' "$event" | "$hook"
+server=$(cat "$HOME/server.pid")
+kill "$server"
+for _ in {1..100}; do
+  [[ ! -S $socket ]] && break
+  sleep 0.05
+done
+test ! -S "$socket"
+server=
+mv "$cli.real" "$cli"
+
 for mode in default custom; do
   args=()
   if [[ $mode == custom ]]; then
