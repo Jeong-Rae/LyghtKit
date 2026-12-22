@@ -13,7 +13,7 @@ fun main(args: Array<String>) {
           println("guidebook ${HookApplication::class.java.`package`.implementationVersion}")
       "socket" -> serve(Path.of(args[1]))
       "http" -> serveHttp(Path.of(args[1]), args[2].toInt())
-      "hook" -> registerHook(Path.of(args[2]), args[1])
+      "hook" -> registerHook(Path.of(args[2]), args[1], args.getOrNull(3)?.let(Path::of))
       "plan" -> plan(Path.of(args[1]), args.drop(2))
       "investigate" -> investigate(Path.of(args[1]))
       else -> {

@@ -13,6 +13,23 @@ Jeong-Rae(lyght-dev)가 클라우드 작업 공간에서 쓰는 개발 도구와
 | 전체 도구 테스트와 JVM 포맷 적용 및 빌드 | `./lyghtkit verify` |
 
 Bash, Git, JDK 25, 24, 17, Python 3을 사용합니다. PR은 GitHub CLI 인증이 필요합니다.
+
+### Windows 설치
+
+PowerShell 7, Git, JDK 25와 JDK 17을 준비합니다. 사용자 환경 변수 `JAVA_HOME`에 JDK 25의 경로를 지정합니다.
+Gradle이 JDK 17을 찾지 못하면 `JDK17`에 해당 경로를 지정합니다. Guidebook의 Python 명령에는 Python 3.11 이상이 필요합니다.
+
+```powershell
+.\install.ps1
+```
+
+설치 스크립트는 각 프로젝트의 Gradle Wrapper로 빌드하고 현재 사용자의 PATH에 `cdx`, `guidebook`, `workflow`를 등록합니다.
+`cdx switch`는 Codex 설정 디렉터리의 `key.*.json`에서 사용할 계정을 선택합니다.
+Guidebook을 적용할 저장소에서 `guidebook hook install`을 실행한 뒤 Codex의 `/hooks`에서 등록한 Hook을 신뢰합니다.
+별도 터미널에서 `guidebook`을 실행해 서버를 열어 둡니다. PowerShell Hook은 로컬 소켓으로 서버에 변경 이벤트를 보냅니다.
+
+### Linux 설치
+
 로컬 빌드한 Workflow를 사용하려면 저장소 루트에서 다음 명령을 실행합니다.
 
 ```bash

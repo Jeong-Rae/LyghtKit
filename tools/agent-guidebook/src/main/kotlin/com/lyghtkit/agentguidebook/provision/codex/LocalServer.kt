@@ -15,6 +15,8 @@ import java.nio.channels.SocketChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CountDownLatch
@@ -22,13 +24,25 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 internal fun serve(path: Path) {
-  require(path.isAbsolute && Files.getOwner(path.parent).name == System.getProperty("user.name"))
-  require(
-      Files.getPosixFilePermissions(path.parent) == PosixFilePermissions.fromString("rwx------")
-  )
+  require(path.isAbsolute)
+  val parent = path.parent
+  val owner = Files.getOwner(parent, NOFOLLOW_LINKS)
+  val windowsAcl =
+      Files.getFileAttributeView(parent, AclFileAttributeView::class.java, NOFOLLOW_LINKS)
+  if (windowsAcl != null) {
+    require(owner.name.substringAfterLast('\\').equals(System.getProperty("user.name"), true))
+    require(Files.isDirectory(parent, NOFOLLOW_LINKS))
+    require(windowsAcl.acl.none { it.type() == AclEntryType.ALLOW && it.principal() != owner }) {
+      "현재 사용자만 접근할 수 있는 소켓 디렉터리가 필요합니다. $parent"
+    }
+  } else {
+    require(owner.name == System.getProperty("user.name"))
+    require(Files.getPosixFilePermissions(parent) == PosixFilePermissions.fromString("rwx------"))
+  }
   val address = UnixDomainSocketAddress.of(path)
   // The launcher holds the per-socket lock. Never unlink a live listener or a regular file.
   if (Files.exists(path, NOFOLLOW_LINKS)) {
+    require(windowsAcl == null) { "소켓 경로를 이미 사용 중입니다. $path" }
     val mode = Files.getAttribute(path, "unix:mode", NOFOLLOW_LINKS) as Int
     require(mode and 0xf000 == 0xc000) { "소켓 경로에 다른 파일이 있습니다. $path" }
     try {
