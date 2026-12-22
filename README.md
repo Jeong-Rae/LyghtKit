@@ -14,19 +14,27 @@ Jeong-Rae(lyght-dev)가 클라우드 작업 공간에서 쓰는 개발 도구와
 
 Bash, Git, JDK 25, 24, 17, Python 3을 사용합니다. PR은 GitHub CLI 인증이 필요합니다.
 
-### Windows 설치
+### Python으로 cdx, Guidebook, Workflow 설치
 
-PowerShell 7, Git, JDK 25와 JDK 17을 준비합니다. 사용자 환경 변수 `JAVA_HOME`에 JDK 25의 경로를 지정합니다.
-Gradle이 JDK 17을 찾지 못하면 `JDK17`에 해당 경로를 지정합니다. Guidebook의 Python 명령에는 Python 3.11 이상이 필요합니다.
+Windows와 Linux에서 Python 3.13 이상, Git, JDK 25와 JDK 17을 준비합니다.
+기본 Java는 JDK 25로 지정합니다. Gradle이 JDK 17을 찾지 못하면 환경 변수 `JDK17`에 해당 경로를 지정합니다.
 
-```powershell
-.\install.ps1
+```sh
+python install.py
 ```
 
-설치 스크립트는 각 프로젝트의 Gradle Wrapper로 빌드하고 현재 사용자의 PATH에 `cdx`, `guidebook`, `workflow`를 등록합니다.
-`cdx switch`는 Codex 설정 디렉터리의 `key.*.json`에서 사용할 계정을 선택합니다.
-Guidebook을 적용할 저장소에서 `guidebook hook install`을 실행한 뒤 Codex의 `/hooks`에서 등록한 Hook을 신뢰합니다.
-별도 터미널에서 `guidebook`을 실행해 서버를 열어 둡니다. PowerShell Hook은 로컬 소켓으로 서버에 변경 이벤트를 보냅니다.
+설치기는 프로젝트별 Gradle Wrapper로 JVM 배포본을 빌드하고 사용자 홈의 `.local/bin`에 명령을 설치합니다.
+이 디렉터리를 PATH에 추가합니다. Python 표준 라이브러리만 사용합니다.
+재설치할 때는 실행 중인 Guidebook 서버를 먼저 종료합니다.
+
+- `cdx switch`로 Codex 설정 디렉터리의 `key.*.json` 중 사용할 계정 선택
+- `workflow --help`로 작업 공간과 PR 관리 명령 확인
+- `guidebook`으로 서버 시작 후 다른 터미널에서 대상 저장소로 이동해 `guidebook hook install` 실행
+- Codex의 `/hooks`에서 등록한 Hook을 확인하고 신뢰
+
+Python Hook은 로컬 서버와 서로 인증한 후 변경 이벤트를 보냅니다. 한 서버가 여러 저장소를 처리합니다.
+서버의 임시 포트와 인증 정보는 사용자 홈의 `.cache/agent-guidebook/endpoint`에 저장합니다.
+기존 Linux 릴리스의 Unix 소켓 클라이언트는 기존 서버와 함께 사용합니다.
 
 ### Linux 설치
 

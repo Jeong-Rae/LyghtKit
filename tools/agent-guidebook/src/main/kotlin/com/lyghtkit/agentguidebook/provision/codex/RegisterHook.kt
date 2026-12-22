@@ -26,17 +26,28 @@ private fun tomlString(command: String): String =
     if ('\'' !in command) "'$command'"
     else "\"" + command.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-internal fun registerHook(path: Path, action: String, script: Path? = null) {
+internal fun registerHook(path: Path, action: String, script: String? = null) {
   require(!Files.exists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS)) {
     "일반 파일인 Codex 설정만 변경할 수 있습니다."
   }
   val text = if (Files.exists(path)) Files.readString(path) else ""
-  val command =
-      script?.let { "pwsh -NoProfile -NonInteractive -File \"${it.toAbsolutePath()}\"" }
-          ?: linuxCommand
+  val command = if (script == "python") "guidebook post-tool-use" else linuxCommand
   val previous =
-      if (script != null && action == "install") updateHookConfig(text, "uninstall", linuxCommand)
-      else text
+      if (script == "python" && action == "install") {
+        val legacy =
+            "pwsh -NoProfile -NonInteractive -File \"" +
+                Path.of(
+                    System.getProperty("user.home"),
+                    "AppData",
+                    "Local",
+                    "LyghtKit",
+                    "guidebook",
+                    "hooks",
+                    "post-tool-use.ps1",
+                ) +
+                "\""
+        updateHookConfig(updateHookConfig(text, "uninstall", linuxCommand), "uninstall", legacy)
+      } else text
   val updated = updateHookConfig(previous, action, command)
   if (text != updated) {
     val temp = Files.createTempFile(path.parent, ".guidebook-", ".toml")

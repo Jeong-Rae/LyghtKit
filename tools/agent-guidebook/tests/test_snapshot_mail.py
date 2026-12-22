@@ -1,4 +1,5 @@
 import json
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import sqlite3
@@ -12,9 +13,10 @@ import snapshot_worker as worker
 
 class MailTest(unittest.TestCase):
     def test_retry_after_restart_does_not_reassess_or_mix_batches(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
             file = Path(tmp) / "data"
             db = sqlite3.connect(file)
+            cleanup.callback(db.close)
             worker.initialize(db)
 
             def add(key):
@@ -33,7 +35,7 @@ class MailTest(unittest.TestCase):
                 mail.deliver(db, (), transport)
             db.close()
             db = sqlite3.connect(file)
-            self.addCleanup(db.close)
+            cleanup.callback(db.close)
             self.assertEqual(db.execute("SELECT * FROM guide_evaluation").fetchall(), before)
             self.assertEqual(db.execute("SELECT * FROM guide_outbox").fetchone(),
                              (1, 1, "TimeoutError", None))

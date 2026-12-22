@@ -2,9 +2,9 @@ package com.lyghtkit.agentguidebook.snapshot
 
 import com.lyghtkit.agentguidebook.domain.*
 import com.lyghtkit.agentguidebook.provision.ProvisionRequest
+import com.lyghtkit.agentguidebook.requirePrivate
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.Table
@@ -133,16 +133,8 @@ private constructor(
                     file.toRealPath() == file &&
                     database.toRealPath() == database.toAbsolutePath()
             )
-            require(
-                Files.getOwner(dir).name == System.getProperty("user.name") &&
-                    Files.getOwner(file) == Files.getOwner(dir)
-            )
-            require(
-                Files.getPosixFilePermissions(dir) == PosixFilePermissions.fromString("rwx------")
-            )
-            require(
-                Files.getPosixFilePermissions(file) == PosixFilePermissions.fromString("rw-------")
-            )
+            requirePrivate(dir)
+            requirePrivate(file)
             val approval = Json.decodeFromString<Approval>(Files.readString(file))
             val root = request.cwd.toRealPath()
             if (root.toString() != approval.root || approval.cases.isEmpty()) return null

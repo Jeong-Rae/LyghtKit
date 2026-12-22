@@ -1,7 +1,7 @@
 """Send only aggregate counts from completed Guidebook evaluations."""
 from collections import Counter
 from email.message import EmailMessage
-import fcntl
+from worker_lock import require_private, worker_lock
 import hashlib
 import os
 from pathlib import Path
@@ -77,12 +77,10 @@ def main():
     config = settings()
     directory = Path.home() / ".adaptive-guidebook"
     path = directory / "adaptive-guidebook.db"
-    info = directory.lstat()
-    if (path.resolve() != path or not path.is_file() or info.st_uid != os.getuid()
-            or info.st_mode & 0o777 != 0o700):
+    require_private(directory, 0o700)
+    if path.resolve() != path or not path.is_file():
         raise PermissionError("database")
-    with (directory / "snapshot-mail.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with worker_lock(directory / "snapshot-mail.lock"):
         db = sqlite3.connect(path, timeout=1, isolation_level="IMMEDIATE")
         try:
             count = deliver(db, config)
