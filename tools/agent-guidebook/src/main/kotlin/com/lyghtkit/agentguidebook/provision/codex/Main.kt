@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
   }
 }
 
-private fun serveHttp(project: Path, port: Int) {
+internal fun serveHttp(project: Path, port: Int) {
   val token =
       requireNotNull(System.getenv("GUIDEBOOK_HTTP_TOKEN")) {
         "GUIDEBOOK_HTTP_TOKEN이 필요합니다."

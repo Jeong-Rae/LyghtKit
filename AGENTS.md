@@ -18,6 +18,10 @@
 [명령](.agents/skills/workflow/references/cli.md)과
 [커밋 및 PR 형식](.agents/skills/workflow/references/commit-pr.md)을 따릅니다.
 
+# 릴리스 문서
+
+GitHub 릴리스 본문은 [릴리스 작성 가이드](RealeasGuide.md)를 따릅니다.
+
 # 빌드 명령
 
 - [Must] 빌드와 배포에는 프로젝트에서 정한 CLI(Command line interface)와 명령만 사용해야 합니다.

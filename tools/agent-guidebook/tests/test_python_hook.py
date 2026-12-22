@@ -13,13 +13,6 @@ class PythonHookTest(unittest.TestCase):
         project = Path(__file__).resolve().parents[1]
         libraries = project / "build/install/agent-guidebook/lib"
         launcher = [sys.executable, project / "bin/guidebook.py", "post-tool-use"]
-        native_client = None
-        if os.getenv("GUIDEBOOK_TEST_WINDOWS_INSTALL") == "1":
-            installed = Path.home() / ".local/share/lyghtkit/current"
-            native_client = installed / "guidebook-client.exe"
-            self.assertTrue(native_client.is_file())
-            libraries = installed / "lib"
-            launcher = [sys.executable, installed / "guidebook.py", "post-tool-use"]
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary).resolve()
             endpoint = home / ".cache/agent-guidebook/endpoint"
@@ -31,8 +24,6 @@ class PythonHookTest(unittest.TestCase):
                 launcher,
                 [*java, "com.lyghtkit.agentguidebook.provision.codex.LoopbackClient", endpoint],
             ]
-            if native_client is not None:
-                clients.append([native_client, endpoint])
             with subprocess.Popen([
                 "java", f"-Duser.home={home}", "-cp", str(libraries / "*"),
                 "com.lyghtkit.agentguidebook.provision.codex.MainKt", "loopback", endpoint,

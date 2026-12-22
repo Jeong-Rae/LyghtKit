@@ -5,6 +5,7 @@ on:
       - "tools/agent-guidebook/**"
       - "!tools/agent-guidebook/**/*.md"
       - "install.sh"
+      - "install.ps1"
       - "install.py"
       - ".github/workflows/agent-guidebook.yml"
   push:
@@ -14,6 +15,7 @@ on:
       - "tools/agent-guidebook/**"
       - "!tools/agent-guidebook/**/*.md"
       - "install.sh"
+      - "install.ps1"
       - "install.py"
       - ".github/workflows/agent-guidebook.yml"
 
@@ -44,10 +46,20 @@ jobs:
       - run: ./gradlew test spotlessCheck
       - run: PYTHONPATH=bin python3 -B -m unittest discover -s tests
 
-  verify-windows:
+  native:
     if: github.event.deleted != true
-    runs-on: windows-2022
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            file: guidebook
+            asset: guidebook-linux-x64
+          - os: windows-2022
+            file: guidebook.exe
+            asset: guidebook-windows-x64.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,91 +72,60 @@ jobs:
         with:
           version: "25.0"
           distribution: graalvm
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - name: Install LyghtKit with the Windows client
-        run: python -B install.py
+      - name: Build the standalone executable
+        working-directory: tools/agent-guidebook
+        run: ./gradlew nativeGuidebook
         env:
           JDK17: ${{ env.JAVA_HOME_17_X64 }}
-      - name: Verify the installed Windows hook
-        run: python -B -m unittest discover -s tools/agent-guidebook/tests -p test_python_hook.py
-        env:
-          GUIDEBOOK_TEST_WINDOWS_INSTALL: '1'
-      - name: Reinstall from the Windows release binary
+      - name: Check version and prepare release files
+        shell: bash
         run: |
-          Copy-Item tools/agent-guidebook/build/guidebook-client.exe guidebook-client-windows-x64.exe
-          python -B install.py --guidebook-client .\guidebook-client-windows-x64.exe
-        env:
-          JDK17: ${{ env.JAVA_HOME_17_X64 }}
-      - name: Verify the reinstalled Windows hook
-        run: python -B -m unittest discover -s tools/agent-guidebook/tests -p test_python_hook.py
-        env:
-          GUIDEBOOK_TEST_WINDOWS_INSTALL: '1'
+          version=$(tr -d '\r\n' < tools/agent-guidebook/src/main/resources/guidebook.version)
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "guidebook-v$version"
+          fi
+          mkdir assets
+          cp tools/agent-guidebook/build/${{ matrix.file }} assets/${{ matrix.asset }}
+          cd assets
+          sha256sum ${{ matrix.asset }} > ${{ matrix.asset }}.sha256
+      - if: runner.os == 'Linux'
+        run: bash tools/agent-guidebook/tests/test-install.sh assets
+      - if: runner.os == 'Windows'
+        run: ./tools/agent-guidebook/tests/test-install.ps1 assets
       - uses: actions/upload-artifact@v7
         with:
-          name: guidebook-client-windows-x64
-          path: guidebook-client-windows-x64.exe
-          if-no-files-found: error
-
-  package:
-    needs: verify
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/guidebook-v')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: graalvm/setup-graalvm@v1
-        with:
-          version: "25.0"
-          distribution: graalvm
-          cache: gradle
-      - working-directory: tools/agent-guidebook
-        run: ./gradlew releaseTar
-      - name: Check installation and create checksum
-        working-directory: tools/agent-guidebook/build/distributions
-        run: |
-          archive=agent-guidebook-linux-x64.tar.gz
-          sha256sum "$archive" > "$archive.sha256"
-          assets="$PWD"
-          cd "$GITHUB_WORKSPACE"
-          PATH="$JAVA_HOME_17_X64/bin:$PATH" bash tools/agent-guidebook/tests/test-install.sh "$assets"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: agent-guidebook-linux-x64
-          path: tools/agent-guidebook/build/distributions/agent-guidebook-linux-x64.tar.gz*
+          name: ${{ matrix.asset }}
+          path: assets/*
           if-no-files-found: error
 
   draft-release:
-    needs: [package, verify-windows]
+    needs: [verify, native]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/guidebook-v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/agent-guidebook/RELEASE.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
-          name: agent-guidebook-linux-x64
-      - uses: actions/download-artifact@v8
-        with:
-          name: guidebook-client-windows-x64
-      - name: Attach verified files to the tag's draft release
+          pattern: guidebook-*
+          merge-multiple: true
+      - name: Attach verified binaries to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          archive=agent-guidebook-linux-x64.tar.gz
-          sha256sum -c "$archive.sha256"
-          windows=guidebook-client-windows-x64.exe
-          sha256sum "$windows" > "$windows.sha256"
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes
+          sha256sum -c guidebook-linux-x64.sha256
+          sha256sum -c guidebook-windows-x64.exe.sha256
+          notes=tools/agent-guidebook/RELEASE.md
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            test "$draft" = true
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --notes-file "$notes"
           fi
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
-          gh release upload "$GITHUB_REF_NAME" "$archive" "$archive.sha256" "$windows" "$windows.sha256" --clobber
+          gh release upload "$GITHUB_REF_NAME" guidebook-linux-x64* guidebook-windows-x64.exe* --clobber

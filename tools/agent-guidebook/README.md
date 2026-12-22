@@ -2,67 +2,37 @@
 
 Codex가 Git 저장소에서 파일을 변경하면 Guidebook이 관련 지침을 찾아 전달합니다.
 
-## 설치와 실행
+## Guidebook 설치
 
-Linux x86-64에서 Java 17 이상, Git, Bash 5 이상, GNU coreutils, flock, setsid, curl, tar와 Codex CLI를 준비합니다.
-설치 스크립트와 Guidebook 실행기는 `PATH`에서 Java를 먼저 찾습니다. `PATH`에 Java가 없으면 `JAVA_HOME/bin/java`를 사용합니다.
+Linux x64와 Windows x64에서 최신 정식 릴리스의 GraalVM 실행 파일 하나를 설치합니다. 서버와 Hook에 별도 Java나 Python 설치가 필요하지 않습니다. 저장소 작업에는 Git을 사용합니다.
 
-기본 설치, 서버 실행과 Hook 등록은 셸과 JVM으로 처리합니다. 조사 결과 채점(`research score`), Codex 평가(`snapshot evaluate`), 메일 발송(`notify`)에는 Python 3.11 이상이 필요합니다.
-
-**이전 버전에서 업데이트할 때** 각 저장소의 `.codex/config.toml`에서 예전 Guidebook Hook을 직접 제거한 뒤 `guidebook hook install`로 다시 등록합니다. 기존 명령과 옵션은 지원하지 않습니다. SQLite 데이터와 지침 파일은 그대로 사용합니다.
-
-### 1. Guidebook 설치
+Linux에서 실행합니다.
 
 ```sh
-curl -fsSL https://tool.jeongrae.me/guidebook | sh
+curl -fsSL https://tool.jeongrae.me/guidebook/ | sh
 ```
 
-설치 스크립트는 최신 공개 릴리스의 SHA-256을 확인하고 현재 사용자의 `~/.local`에 설치합니다. 업데이트할 때는 서버를 먼저 종료한 뒤 같은 명령을 실행합니다.
+Windows PowerShell 7에서 실행합니다.
 
-### 2. 저장소에 Codex Hook 등록
+```powershell
+curl.exe -fsSL https://tool.jeongrae.me/guidebook/pwsh | pwsh
+```
 
-Guidebook을 사용할 Git 저장소에서 다음 명령을 실행합니다.
+설치기는 SHA-256을 대조하고 사용자 홈의 `.local/bin`에 실행 파일을 저장합니다. 업데이트할 때는 실행 중인 Guidebook 서버를 종료하고 같은 명령을 실행합니다. Linux에서는 이 디렉터리를 PATH에 추가합니다. Windows에서는 새 터미널을 엽니다.
+
+사용할 Git 저장소에서 다음 명령을 실행합니다.
 
 ```sh
-"$HOME/.local/bin/guidebook" hook install
-codex
+guidebook --version
+guidebook --help
+guidebook hook install
 ```
 
-등록 명령은 저장소의 `.codex/config.toml`에 파일 변경 후 실행할 Hook을 추가합니다. Codex의 `/hooks`에서 Guidebook Hook을 신뢰합니다. 사용할 저장소마다 등록합니다. 등록을 해제하려면 같은 저장소에서 `guidebook hook uninstall`을 실행합니다. 아래 예시는 `~/.local/bin`이 PATH에 있다고 가정합니다.
-
-LyghtKit 루트의 `install.py`로 설치한 경우 `guidebook hook install`이 SessionStart Hook도 등록합니다.
-이미 PostToolUse Hook을 등록한 저장소에서는 같은 명령으로 SessionStart Hook을 추가합니다.
-Codex 세션을 시작하거나 재개할 때 로컬 Guidebook 서버가 꺼져 있으면 자동으로 시작합니다.
-
-`guidebook --help`로 명령 목록을, `guidebook --version`으로 설치 버전을 확인합니다. 잘못된 인자는 종료 코드 2를 반환합니다. Hook 관리, 조사, 평가, 알림은 서버가 없어도 실행할 수 있습니다.
-
-저장소에 Git `origin`을 설정하고 [지침 파일](#지침-파일-구성)을 배치하면 변경된 파일에 맞는 지침을 받을 수 있습니다.
-
-### 직접 설치
-
-[GitHub Releases](https://github.com/Jeong-Rae/LyghtKit/releases)에서 `agent-guidebook-linux-x64.tar.gz`와 같은 이름의 `.sha256` 파일을 받습니다.
-
-```bash
-sha256sum -c agent-guidebook-linux-x64.tar.gz.sha256
-tar -xzf agent-guidebook-linux-x64.tar.gz
-agent-guidebook/bin/install-local.sh
-```
-
-설치가 끝나면 [저장소에 Codex Hook을 등록](#2-저장소에-codex-hook-등록)합니다. SQLite 조회 도구는 압축을 푼 디렉터리의 `bin/inspect-db.sh`입니다.
-
-Guidebook 코드나 설치 스크립트가 바뀐 PR과 develop 푸시에서는 테스트와 전체 포맷 검사를 실행합니다. `guidebook-v*` 태그를 푸시하면 패키지를 만들고 설치를 검증한 뒤 체크섬과 함께 초안 릴리스에 첨부합니다. 같은 태그를 다시 실행하면 초안의 같은 이름 파일만 교체합니다. 로컬에서는 `tools/agent-guidebook`에서 GraalVM 25로 `./gradlew --no-daemon releaseTar`를 실행합니다.
+Codex의 `/hooks`에서 SessionStart와 PostToolUse Hook을 확인하고 신뢰합니다. 기존 사용자는 저장소마다 등록 명령을 다시 실행합니다. 세션을 시작하거나 재개할 때 Guidebook 서버가 자동으로 시작합니다. 등록을 해제하려면 `guidebook hook uninstall`을 실행합니다.
 
 ## 개발용 빌드
 
-JDK 17, GraalVM 25의 `native-image`와 C 빌드 도구를 준비합니다. LyghtKit 루트에서 서버와 네이티브 Hook 클라이언트를 함께 빌드하고 설치합니다.
-
-```sh
-cd tools/agent-guidebook
-./gradlew --no-daemon nativeClient
-bin/install-local.sh
-```
-
-`installDist`는 JVM 배포본만 준비합니다. Hook 실행에는 설치된 `~/.local/share/agent-guidebook/bin/guidebook-client`가 필요합니다.
+GraalVM 25와 JDK 17, 운영체제에 맞는 C 컴파일러를 준비합니다. `tools/agent-guidebook`에서 `./gradlew nativeGuidebook`을 실행합니다. 결과는 `build/guidebook` 또는 `build/guidebook.exe`입니다. 릴리스 전에 `src/main/resources/guidebook.version`을 갱신합니다. CI에서 이 값과 태그, 설치 후 버전 출력을 대조합니다.
 
 ## 지침 제공 방식
 
@@ -129,38 +99,13 @@ content: content.md
 
 ## 개발 명령
 
-`guidebook dev --help`에서 개발 명령을 확인합니다. 기존 스크립트에서도 아래 명령을 계속 사용할 수 있습니다.
+`guidebook dev --help`에서 조사와 수집 제안 명령을 확인합니다. 채점과 별도 Codex 평가, 메일 발송은 소스 저장소에서 실행하는 개발 도구입니다. 아래 예시의 `$LYGHTKIT`은 LyghtKit 저장소의 절대 경로입니다.
 
-| 개발 명령 | 기존 명령 |
-| --- | --- |
-| `guidebook dev investigate` | `guidebook research investigate` |
-| `guidebook dev score DIR` | `guidebook research score DIR` |
-| `guidebook dev snapshot-plan FILE...` | `guidebook snapshot plan FILE...` |
-| `guidebook dev evaluate --model MODEL` | `guidebook snapshot evaluate --model MODEL` |
-| `guidebook dev notify` | `guidebook notify` |
+## 로컬 서버 운영
 
-## Unix 소켓 서버 운영
+여러 저장소에서 하나의 서버를 공유합니다. 임시 포트와 인증 정보는 사용자 홈의 `.cache/agent-guidebook/endpoint`에 저장합니다. 백그라운드 서버의 시작 로그는 같은 디렉터리의 `server.log`에서 확인합니다. 직접 실행하려면 `guidebook`을 실행합니다.
 
-Codex Hook은 기본 소켓에 서버가 없으면 백그라운드에서 시작합니다. 여러 저장소가 `~/.cache/agent-guidebook/server.sock`을 공유하며, 시작 로그는 같은 디렉터리의 `server.log`에 기록합니다. 포그라운드에서 운영하려면 `guidebook`을 실행합니다.
-
-서버는 요청의 `cwd`에서 가장 가까운 Git 루트를 찾아 지침을 읽습니다. 같은 세션과 지침 ID는 저장소를 옮겨도 한 번만 제공합니다.
-
-다른 소켓을 쓰려면 현재 사용자가 소유한 권한 700 디렉터리를 지정합니다. 서버를 실행할 터미널에서 다음 명령을 사용합니다.
-
-```bash
-guidebook --socket "$HOME/.cache/agent-guidebook/team.sock"
-```
-
-Codex를 실행할 터미널에서 같은 소켓의 절대 경로를 지정합니다.
-
-```bash
-export GUIDEBOOK_SOCKET="$HOME/.cache/agent-guidebook/team.sock"
-codex
-```
-
-서버가 없거나 연결에 실패하면 Hook이 표준 오류에 원인을 출력하고 실패합니다. 클라이언트는 8초 후 종료 신호를 보내고 1초 더 지나면 강제 종료합니다. 연결이 끊겨도 DB 기록은 남을 수 있어 자동으로 재시도하지 않습니다.
-
-서버 시작과 종료는 `Guidebook INFO`, 오류는 `Guidebook ERROR`로 표준 오류에 기록합니다. 같은 소켓이나 같은 HTTP 포트로 중복 실행할 수 없습니다. Ctrl+C 또는 SIGTERM으로 종료하면 소켓을 정리합니다. 강제 종료로 남은 소켓은 다음 시작에서 정리합니다. 별도 소켓이나 자체 서비스로 실행할 때도 시작 명령은 `guidebook`입니다.
+Linux에서 전용 Unix 소켓을 사용하려면 `guidebook --socket PATH`로 서버를 시작하고 Codex를 실행할 터미널에서 `GUIDEBOOK_SOCKET`을 같은 절대 경로로 지정합니다.
 
 ## 호출별 시간 측정
 
@@ -193,13 +138,13 @@ sqlite3 -init /dev/null -readonly -header -column "$db" \
 
 ## 지침의 맥락과 정규식 평가
 
-조사할 작업 사본에서 `guidebook research investigate`를 실행하면 `~/.adaptive-guidebook/research/run-*`에 조사 자료가 생깁니다. 출력된 경로를 사용합니다. 조사 명령은 세션의 제공 이력을 변경하지 않습니다.
+조사할 작업 사본에서 `guidebook dev investigate`를 실행하면 `~/.adaptive-guidebook/research/run-*`에 조사 자료가 생깁니다. 출력된 경로를 사용합니다. 조사 명령은 세션의 제공 이력을 변경하지 않습니다.
 
 ```bash
-run=$(guidebook research investigate)
+run=$(guidebook dev investigate)
 cat "$run/snapshot.json"
 # labels.json의 각 relevant와 reason을 검토해 입력합니다.
-guidebook research score "$run"
+python3 "$LYGHTKIT/tools/agent-guidebook/bin/score.py" "$run"
 ```
 
 snapshot.json에는 허용 목록에 포함된 변경 파일의 HEAD와 현재 전문, 지침별 본문과 정규식, 저장소·언어·이벤트 조건, 각 일치 문자열과 위치가 들어갑니다. 위치는 0부터 세는 UTF-16 단위이며 end는 포함하지 않습니다. 신규 파일의 before는 null입니다. 파일마다 모든 지침을 조사하므로 첫 일치 이후의 후보와 미일치도 확인할 수 있습니다. Git이 무시하지 않은 미추적 파일도 포함됩니다. 삭제된 파일과 심볼릭 링크는 제외합니다. 매번 별도 디렉터리에 저장합니다.
@@ -251,7 +196,7 @@ umask 077
 state="$HOME/.adaptive-guidebook"
 mkdir -p "$state"
 chmod 700 "$state"
-guidebook snapshot plan src/Example.java > "$state/proposal.json"
+guidebook dev snapshot-plan src/Example.java > "$state/proposal.json"
 ```
 
 제안 파일에는 저장소 루트와 파일명, 지침 ID, 지침 버전, 사례 해시가 들어 있습니다. 원치 않는 사례를 `cases`에서 제거하고 `transmit`은 비워 둡니다. 기존 승인 목록을 교체할 때는 이전 항목의 유지 여부도 확인합니다. 승인하면 다음 명령으로 적용합니다.
@@ -269,13 +214,13 @@ install -m 600 "$state/proposal.json" "$state/snapshot-approval.json"
 
 ## 승인된 증거를 별도 Codex 프로세스로 평가하기
 
-`guidebook snapshot plan`의 `cases`는 로컬 수집 범위입니다. 코드와 지침을 Codex에 전송할 권한이 있을 때만 같은 승인 파일의 `transmit` 배열에 해당 사례의 `id`를 추가합니다. 이 값은 64자리 SHA-256입니다. 세션 ID와 절대 경로는 보내지 않습니다. 원본 파일 전체와 지침 본문, 상대 경로, 저장소 이름, 정규식 및 최초 일치 위치는 전송합니다.
+`guidebook dev snapshot-plan`의 `cases`는 로컬 수집 범위입니다. 코드와 지침을 Codex에 전송할 권한이 있을 때만 같은 승인 파일의 `transmit` 배열에 해당 사례의 `id`를 추가합니다. 이 값은 64자리 SHA-256입니다. 세션 ID와 절대 경로는 보내지 않습니다. 원본 파일 전체와 지침 본문, 상대 경로, 저장소 이름, 정규식 및 최초 일치 위치는 전송합니다.
 
 로그인한 Codex CLI와 Python 3.11 이상이 필요합니다. Linux에서 Hook과 독립적으로 다음 명령을 실행합니다.
 
 ```bash
-guidebook snapshot evaluate --model "$MODEL_VERSION" --limit 10
-guidebook snapshot evaluate --model "$MODEL_VERSION" --only "$SNAPSHOT_ID" --run-key review-2
+python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION" --limit 10
+python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION" --only "$SNAPSHOT_ID" --run-key review-2
 ```
 
 - 첫 명령은 DB에 저장된 승인 사례 중 아직 완료되지 않은 작업을 최대 10개 실행합니다. 두 번째 명령은 한 건을 새 판정으로 추가합니다. 모델 식별자는 사용 가능한 고정 버전을 지정하세요. 별칭을 지정하면 별칭 문자열만 보존됩니다.
@@ -288,7 +233,7 @@ guidebook snapshot evaluate --model "$MODEL_VERSION" --only "$SNAPSHOT_ID" --run
 
 ## 평가 요약을 메일로 보내기
 
-운영 발송은 기본적으로 꺼져 있습니다. `guidebook notify`는 현재 사용자의 중앙 DB에서 발송 대기 중인 모든 저장소의 판정을 한 번에 최대 100건씩 집계합니다. 재평가도 별도 판정으로 셉니다. 관련성 및 위반 여부별 건수만 보내며 파일명, 코드, 정규식과 Agent의 설명은 제외합니다.
+운영 발송은 기본적으로 꺼져 있습니다. `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_mail.py"`는 현재 사용자의 중앙 DB에서 발송 대기 중인 모든 저장소의 판정을 한 번에 최대 100건씩 집계합니다. 재평가도 별도 판정으로 셉니다. 관련성 및 위반 여부별 건수만 보내며 파일명, 코드, 정규식과 Agent의 설명은 제외합니다.
 
 운영자가 발송을 활성화할 때는 모든 대상 저장소의 통계를 받을 수 있는 수신자 한 명을 지정하세요. 발송 프로세스에만 다음 환경 변수를 주입합니다.
 
@@ -299,6 +244,6 @@ guidebook snapshot evaluate --model "$MODEL_VERSION" --only "$SNAPSHOT_ID" --run
 | GUIDEBOOK_SMTP_PASSWORD | 비밀 저장소에서 읽은 앱 비밀번호 |
 | GUIDEBOOK_SMTP_TO | 승인된 수신 이메일 주소 |
 
-평가와 발송을 자동화하려면 운영 스케줄러에 `guidebook snapshot evaluate --model "$MODEL_VERSION"`과 `guidebook notify`를 독립 작업으로 등록합니다. 설치 시 예약 작업을 만들지 않습니다.
+평가와 발송을 자동화하려면 운영 스케줄러에 `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION"`과 `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_mail.py"`를 독립 작업으로 등록합니다. 설치 시 예약 작업을 만들지 않습니다.
 
 발송 실패 시 같은 명령으로 기존 묶음부터 재시도합니다. 판정은 바뀌지 않습니다. SMTP 서버가 메일을 받고 DB에 완료를 기록하기 전에 프로세스가 중단되면 같은 Message-ID로 중복 전달될 수 있습니다.

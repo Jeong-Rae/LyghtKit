@@ -19,7 +19,7 @@ object LoopbackClient {
   fun main(args: Array<String>) {
     if (System.getenv("GUIDEBOOK_EVALUATOR") == "1") return
     try {
-      exitProcess(exchange(Path.of(args.single())))
+      exitProcess(exchange(Path.of(args.single()), System.`in`.readBytes()))
     } catch (e: IOException) {
       fail(e.message ?: e.javaClass.simpleName)
     } catch (e: IllegalArgumentException) {
@@ -33,8 +33,20 @@ object LoopbackClient {
     exitProcess(1)
   }
 
-  private fun exchange(endpoint: Path): Int {
-    val event = System.`in`.readBytes()
+  internal fun ready(endpoint: Path): Boolean =
+      try {
+        exchange(
+            endpoint,
+            """{"hook_event_name":"PostToolUse","tool_name":"Read"}""".toByteArray(),
+            true,
+        ) == 0
+      } catch (_: IOException) {
+        false
+      } catch (_: IllegalArgumentException) {
+        false
+      }
+
+  private fun exchange(endpoint: Path, event: ByteArray, probe: Boolean = false): Int {
     val fields = Files.readString(endpoint).trim().split(Regex("\\s+"), limit = 2)
     require(fields.size == 2)
     val (port, key) = fields
@@ -43,7 +55,7 @@ object LoopbackClient {
     val nonce = ByteArray(32).also(SecureRandom()::nextBytes)
     SocketChannel.open(StandardProtocolFamily.INET).socket().use { socket ->
       socket.connect(InetSocketAddress("127.0.0.1", port.toInt()), 8_000)
-      socket.soTimeout = 8_000
+      socket.soTimeout = if (probe) 500 else 8_000
       val input = DataInputStream(socket.getInputStream())
       val output = socket.getOutputStream()
       output.write(nonce)
@@ -63,6 +75,7 @@ object LoopbackClient {
       if (size < 0) throw IOException("Guidebook 서버 응답 길이가 올바르지 않습니다.")
       val body = input.readNBytes(size)
       if (body.size != size) throw IOException("Guidebook 서버가 응답을 완료하기 전에 연결을 종료했습니다.")
+      if (probe) return code
       val stream = if (code == 0) System.out else System.err
       stream.write(body)
       stream.flush()
