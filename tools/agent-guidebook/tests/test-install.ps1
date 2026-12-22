@@ -24,6 +24,6 @@ try {
 }
 
 & $exe session-start
-if ($LASTEXITCODE) { throw 'Background server failed' }
+if ($LASTEXITCODE) { Get-Content $HOME/.cache/agent-guidebook/server.log -ErrorAction SilentlyContinue; throw 'Background server failed' }
 '{"hook_event_name":"PostToolUse","tool_name":"Read"}' | & $exe post-tool-use
 if ($LASTEXITCODE) { throw 'Hook request failed' }

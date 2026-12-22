@@ -80,7 +80,7 @@ jobs:
       - name: Check version and prepare release files
         shell: bash
         run: |
-          version=$(cat tools/agent-guidebook/src/main/resources/guidebook.version)
+          version=$(tr -d '\r\n' < tools/agent-guidebook/src/main/resources/guidebook.version)
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             test "$GITHUB_REF_NAME" = "guidebook-v$version"
           fi

@@ -12,7 +12,7 @@
         $checksum = (Invoke-RestMethod "$url.sha256").Trim()
         Invoke-WebRequest $url -OutFile $temp
         $hash = (Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash
-        if ($checksum -ne "$hash  $asset") { throw 'SHA-256 mismatch' }
+        if ($checksum -notin @("$hash  $asset", "$hash *$asset")) { throw 'SHA-256 mismatch' }
         if (([byte[]](Get-Content -LiteralPath $temp -AsByteStream -TotalCount 2) -join ',') -ne '77,90') {
             throw 'Invalid Windows executable'
         }
