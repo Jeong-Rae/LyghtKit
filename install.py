@@ -64,7 +64,7 @@ def install(guidebook_client=None):
             shutil.copy2(source, stage)
         shutil.copy2(TOOLS / "agent-env" / "cdx.py", stage)
         for command in ("cdx", "guidebook", "workflow"):
-            subprocess.run([sys.executable, stage / f"{command}.py", "--help"],
+            subprocess.run([sys.executable, "-X", "utf8", stage / f"{command}.py", "--help"],
                            stdout=subprocess.DEVNULL, check=True)
         destination = APP / "current"
         backup = APP / "previous"

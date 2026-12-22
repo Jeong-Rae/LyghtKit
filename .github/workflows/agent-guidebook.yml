@@ -71,11 +71,17 @@ jobs:
         run: python -B -m unittest discover -s tools/agent-guidebook/tests -p test_python_hook.py
         env:
           GUIDEBOOK_TEST_WINDOWS_INSTALL: '1'
-      - name: Prepare the verified Windows client
-        if: startsWith(github.ref, 'refs/tags/guidebook-v')
-        run: Copy-Item tools/agent-guidebook/build/guidebook-client.exe guidebook-client-windows-x64.exe
+      - name: Reinstall from the Windows release binary
+        run: |
+          Copy-Item tools/agent-guidebook/build/guidebook-client.exe guidebook-client-windows-x64.exe
+          python -B install.py --guidebook-client .\guidebook-client-windows-x64.exe
+        env:
+          JDK17: ${{ env.JAVA_HOME_17_X64 }}
+      - name: Verify the reinstalled Windows hook
+        run: python -B -m unittest discover -s tools/agent-guidebook/tests -p test_python_hook.py
+        env:
+          GUIDEBOOK_TEST_WINDOWS_INSTALL: '1'
       - uses: actions/upload-artifact@v7
-        if: startsWith(github.ref, 'refs/tags/guidebook-v')
         with:
           name: guidebook-client-windows-x64
           path: guidebook-client-windows-x64.exe
