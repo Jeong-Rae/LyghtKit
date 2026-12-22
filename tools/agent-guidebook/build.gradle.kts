@@ -117,6 +117,7 @@ tasks.register<Exec>("nativeClient") {
   inputs.dir(installation)
   inputs.property("client", client)
   outputs.file(layout.buildDirectory.file(executable))
+  workingDir(installation)
   commandLine(
       if (windows) "native-image.cmd" else "native-image",
       "-Ob",
@@ -124,11 +125,18 @@ tasks.register<Exec>("nativeClient") {
       "--no-fallback",
       "-J-Xmx2400m",
       "--parallelism=2",
-      "-cp",
-      installation.get().dir("lib").asFile.absolutePath + "/*",
       "-o",
       binary.get().asFile.absolutePath,
-      "com.lyghtkit.agentguidebook.provision.codex.$client",
+  )
+  argumentProviders.add(
+      CommandLineArgumentProvider {
+        val libraries = installation.get().dir("lib").asFile.listFiles { it.extension == "jar" }
+        val classpath =
+            requireNotNull(libraries).sorted().joinToString(File.pathSeparator) {
+              "lib/${it.name}"
+            }
+        listOf("-cp", classpath, "com.lyghtkit.agentguidebook.provision.codex.$client")
+      }
   )
 }
 
