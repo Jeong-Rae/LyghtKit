@@ -2,9 +2,11 @@ param([string]$Assets, [string]$Tool)
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use a disposable GitHub runner' }
 $env:CLI_ASSETS = (Resolve-Path $Assets).Path
+$mocks = @'
 function Invoke-RestMethod($url) { Get-Content (Join-Path $env:CLI_ASSETS (Split-Path $url -Leaf)) -Raw }
 function Invoke-WebRequest($url, $OutFile) { Copy-Item (Join-Path $env:CLI_ASSETS (Split-Path $url -Leaf)) $OutFile }
-& ([scriptblock]::Create((node scripts/render-installer.mjs $Tool pwsh | Out-String)))
+'@
+& { $mocks; node scripts/render-installer.mjs $Tool pwsh } | pwsh -NoProfile
 $exe = Join-Path $HOME ".local/bin/$Tool.exe"
 if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$Assets/$Tool-windows-x64.exe").Hash) { throw 'Binary mismatch' }
 $env:TOOL = $Tool

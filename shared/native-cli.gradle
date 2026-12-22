@@ -5,9 +5,11 @@ tasks.register('nativeCompile', Exec) {
     def libraries = layout.buildDirectory.dir("install/${project.name}/lib")
     inputs.dir(libraries)
     outputs.file(binary)
-    doFirst { binary.get().asFile.parentFile.mkdirs() }
+    doFirst {
+        binary.get().asFile.parentFile.mkdirs()
+        args '-cp', fileTree(libraries) { include '*.jar' }.asPath, application.mainClass.get()
+    }
     commandLine windows ? 'native-image.cmd' : 'native-image',
         '-Ob', '-march=compatibility', '--no-fallback', '-J-Xmx3200m', '--parallelism=2',
-        '-cp', libraries.get().asFile.absolutePath + '/*', '-o', binary.get().asFile.absolutePath,
-        application.mainClass.get()
+        '-o', binary.get().asFile.absolutePath
 }

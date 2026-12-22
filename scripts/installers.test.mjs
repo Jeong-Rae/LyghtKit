@@ -15,6 +15,7 @@ for (const [tool, version] of Object.entries(versions)) {
     assert.equal(await get("/" + tool + "/").text(), sh);
     assert.ok(sh.startsWith("#!/bin/sh"));
     assert.ok(pwsh.startsWith("& {"));
+    assert.ok(pwsh.endsWith("}\n\n"));
     for (const script of [sh, pwsh]) {
       assert.ok(script.includes("/download/" + tool + "-v" + version));
       assert.doesNotMatch(script, /@TOOL@|@VERSION@|\r/);

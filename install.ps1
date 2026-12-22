@@ -17,7 +17,7 @@
             throw 'Invalid Windows executable'
         }
         $version = & $temp --version
-        if ($LASTEXITCODE -or $version -ne "@TOOL@ @VERSION@") { throw 'Guidebook version check failed' }
+        if ($LASTEXITCODE -or $version -ne "@TOOL@ @VERSION@") { throw '@TOOL@ version check failed' }
         if ('@TOOL@' -eq 'guidebook') {
             $cache = Join-Path $HOME '.cache/agent-guidebook'
             [IO.Directory]::CreateDirectory($cache) | Out-Null
