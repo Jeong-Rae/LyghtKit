@@ -131,6 +131,18 @@ content: content.md
 
 이전에 변경한 파일도 검색 대상이 될 수 있습니다. 같은 Session에 이미 제공한 지침은 다시 제공하지 않습니다. Git에 무시된 파일, 명령 내부에서 커밋하거나 원래 내용으로 되돌린 파일은 Git 상태에 남지 않으면 검색하지 않습니다. Codex는 프로젝트 루트에서 실행합니다.
 
+## 개발 명령
+
+`guidebook dev --help`에서 개발 명령을 확인합니다. 기존 스크립트에서도 아래 명령을 계속 사용할 수 있습니다.
+
+| 개발 명령 | 기존 명령 |
+| --- | --- |
+| `guidebook dev investigate` | `guidebook research investigate` |
+| `guidebook dev score DIR` | `guidebook research score DIR` |
+| `guidebook dev snapshot-plan FILE...` | `guidebook snapshot plan FILE...` |
+| `guidebook dev evaluate --model MODEL` | `guidebook snapshot evaluate --model MODEL` |
+| `guidebook dev notify` | `guidebook notify` |
+
 ## Unix 소켓 서버 운영
 
 `guidebook`은 포그라운드에서 `~/.cache/agent-guidebook/server.sock`을 엽니다. 서버는 요청의 `cwd`에서 가장 가까운 Git 루트를 찾아 지침을 읽습니다. 여러 저장소가 한 서버를 공유할 수 있습니다. 같은 세션과 지침 ID는 저장소를 옮겨도 한 번만 제공합니다.

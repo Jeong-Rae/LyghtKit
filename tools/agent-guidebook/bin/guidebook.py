@@ -62,6 +62,21 @@ def main(args):
             "com.lyghtkit.agentguidebook.provision.codex.MainKt", *arguments
         ])
 
+    if args[:1] == ["dev"]:
+        result = subprocess.run([
+            "java", "-cp", str(APP / "lib" / "*"),
+            "com.lyghtkit.agentguidebook.provision.codex.MainKt", *args
+        ], stdout=subprocess.PIPE)
+        if result.returncode:
+            return result.returncode
+        action, *values = result.stdout.decode("utf-8").removesuffix("\0").split("\0")
+        if action == "help":
+            sys.stdout.write(values[0])
+            return 0
+        args = {"investigate": ["research", "investigate"], "score": ["research", "score"],
+                "snapshot-plan": ["snapshot", "plan"], "evaluate": ["snapshot", "evaluate"],
+                "notify": ["notify"]}[action] + values
+
     parser = argparse.ArgumentParser(prog="guidebook", description="Guidebook App Server")
     options = parser.add_mutually_exclusive_group()
     options.add_argument("-V", "--version", action="store_true")
@@ -69,7 +84,8 @@ def main(args):
     options.add_argument("--socket", type=Path, help="기존 Unix 소켓 서버 실행")
     parser.add_argument("--project", type=Path)
     parser.add_argument("--port", type=int)
-    commands = parser.add_subparsers(dest="command")
+    commands = parser.add_subparsers(dest="command", metavar="{hook,dev}")
+    commands.add_parser("dev", help="개발 명령은 guidebook dev --help로 확인합니다.")
     hook = commands.add_parser("hook", help="hook install 또는 hook uninstall")
     hook.add_argument("action", choices=["install", "uninstall"])
     research = commands.add_parser("research").add_subparsers(dest="action", required=True)
