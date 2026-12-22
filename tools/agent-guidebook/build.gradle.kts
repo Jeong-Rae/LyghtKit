@@ -107,28 +107,42 @@ spotless {
   }
 }
 
+val windows = System.getProperty("os.name").startsWith("Windows")
+
 tasks.register<Exec>("nativeClient") {
   dependsOn("installDist")
   val installation = layout.buildDirectory.dir("install/agent-guidebook")
   val binary = layout.buildDirectory.file("guidebook-client")
+  val executable = if (windows) "guidebook-client.exe" else "guidebook-client"
+  val client = if (windows) "LoopbackClient" else "SocketClient"
   inputs.dir(installation)
-  outputs.file(binary)
+  inputs.property("client", client)
+  outputs.file(layout.buildDirectory.file(executable))
+  workingDir(installation)
   commandLine(
-      "native-image",
+      if (windows) "native-image.cmd" else "native-image",
       "-Ob",
       "-march=compatibility",
       "--no-fallback",
       "-J-Xmx2400m",
       "--parallelism=2",
-      "-cp",
-      installation.get().dir("lib").asFile.absolutePath + "/*",
       "-o",
       binary.get().asFile.absolutePath,
-      "com.lyghtkit.agentguidebook.provision.codex.SocketClient",
+  )
+  argumentProviders.add(
+      CommandLineArgumentProvider {
+        val libraries = installation.get().dir("lib").asFile.listFiles { it.extension == "jar" }
+        val classpath =
+            requireNotNull(libraries).sorted().joinToString(File.pathSeparator) {
+              "lib/${it.name}"
+            }
+        listOf("-cp", classpath, "com.lyghtkit.agentguidebook.provision.codex.$client")
+      }
   )
 }
 
 tasks.register<Tar>("releaseTar") {
+  onlyIf("Linux release packaging") { !windows }
   dependsOn("nativeClient")
   archiveFileName.set("agent-guidebook-linux-x64.tar.gz")
   compression = Compression.GZIP

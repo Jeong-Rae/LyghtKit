@@ -23,6 +23,16 @@ Windows와 Linux에서 Python 3.13 이상, Git, JDK 25와 JDK 17을 준비합니
 python install.py
 ```
 
+Windows x64에서 소스로 설치하려면 [GraalVM 25의 Native Image와 MSVC 빌드 도구](https://www.graalvm.org/jdk25/getting-started/windows/)를 준비합니다.
+`native-image`를 PATH에 추가하면 설치 시 `guidebook-client.exe`를 빌드합니다.
+같은 Guidebook 릴리스의 소스와 `guidebook-client-windows-x64.exe`를 받았다면 다운로드한 파일을 지정해 설치할 수 있습니다.
+
+```powershell
+python install.py --guidebook-client .\guidebook-client-windows-x64.exe
+```
+
+이미 등록한 `guidebook post-tool-use` Hook은 재등록 없이 설치된 실행 파일을 사용합니다.
+
 설치기는 프로젝트별 Gradle Wrapper로 JVM 배포본을 빌드하고 사용자 홈의 `.local/bin`에 명령을 설치합니다.
 이 디렉터리를 PATH에 추가합니다. Python 표준 라이브러리만 사용합니다.
 재설치할 때는 실행 중인 Guidebook 서버를 먼저 종료합니다.

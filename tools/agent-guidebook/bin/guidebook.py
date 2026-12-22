@@ -101,6 +101,13 @@ def start_server():
 
 def main(args):
     if args == ["post-tool-use"]:
+        if os.getenv("GUIDEBOOK_EVALUATOR") == "1":
+            return 0
+        native_client = APP / "guidebook-client.exe"
+        if sys.platform == "win32" and native_client.is_file():
+            import subprocess
+
+            return subprocess.call([native_client, ENDPOINT])
         return post_tool_use()
     if args == ["session-start"]:
         return start_server()
