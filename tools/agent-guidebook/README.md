@@ -30,6 +30,10 @@ codex
 
 등록 명령은 저장소의 `.codex/config.toml`에 파일 변경 후 실행할 Hook을 추가합니다. Codex의 `/hooks`에서 Guidebook Hook을 신뢰합니다. 사용할 저장소마다 등록합니다. 등록을 해제하려면 같은 저장소에서 `guidebook hook uninstall`을 실행합니다. 아래 예시는 `~/.local/bin`이 PATH에 있다고 가정합니다.
 
+LyghtKit 루트의 `install.py`로 설치한 경우 `guidebook hook install`이 SessionStart Hook도 등록합니다.
+이미 PostToolUse Hook을 등록한 저장소에서는 같은 명령으로 SessionStart Hook을 추가합니다.
+Codex 세션을 시작하거나 재개할 때 로컬 Guidebook 서버가 꺼져 있으면 자동으로 시작합니다.
+
 `guidebook --help`로 명령 목록을, `guidebook --version`으로 설치 버전을 확인합니다. 잘못된 인자는 종료 코드 2를 반환합니다. Hook 관리, 조사, 평가, 알림은 서버가 없어도 실행할 수 있습니다.
 
 저장소에 Git `origin`을 설정하고 [지침 파일](#지침-파일-구성)을 배치하면 변경된 파일에 맞는 지침을 받을 수 있습니다.
