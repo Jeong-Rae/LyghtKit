@@ -1,5 +1,6 @@
 def windows = System.getProperty('os.name').startsWith('Windows')
-def binary = layout.buildDirectory.file("native/${project.name}${windows ? '.exe' : ''}")
+def output = layout.buildDirectory.file("native/${project.name}")
+def binary = windows ? layout.buildDirectory.file("native/${project.name}.exe") : output
 tasks.register('nativeCompile', Exec) {
     dependsOn installDist
     def libraries = layout.buildDirectory.dir("install/${project.name}/lib")
@@ -11,5 +12,5 @@ tasks.register('nativeCompile', Exec) {
     }
     commandLine windows ? 'native-image.cmd' : 'native-image',
         '-Ob', '-march=compatibility', '--no-fallback', '-J-Xmx3200m', '--parallelism=2',
-        '-o', binary.get().asFile.absolutePath
+        '-o', output.get().asFile.absolutePath
 }
