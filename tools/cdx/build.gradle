@@ -18,4 +18,4 @@ spotless {
 }
 
 
-apply from: '../../shared/gradle/native-cli.gradle'
+apply from: '../../shared/native-cli.gradle'

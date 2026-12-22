@@ -1,0 +1,152 @@
+name: Native CLI
+on:
+  pull_request:
+    paths:
+      - "tools/agent-guidebook/**"
+      - "tools/workflow/**"
+      - "tools/cdx/**"
+      - "shared/native-cli.gradle"
+      - "install.*"
+      - "scripts/*install*"
+      - "wrangler.toml"
+      - ".github/workflows/native.yml"
+  push:
+    branches: [develop]
+    tags: ["guidebook-v*", "workflow-v*", "cdx-v*"]
+    paths:
+      - "tools/agent-guidebook/**"
+      - "tools/workflow/**"
+      - "tools/cdx/**"
+      - "shared/native-cli.gradle"
+      - "install.*"
+      - "scripts/*install*"
+      - "wrangler.toml"
+      - ".github/workflows/native.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    outputs:
+      tools: ${{ steps.tools.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test scripts/installers.test.mjs
+      - id: tools
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { versions } from "./scripts/installers.mjs";
+          const tools = Object.keys(versions).filter(tool =>
+            process.env.GITHUB_REF_TYPE !== "tag" ||
+            process.env.GITHUB_REF_NAME === tool + "-v" + versions[tool]);
+          if (!tools.length) throw Error("Unknown release tag");
+          console.log("tools=" + JSON.stringify(tools));
+          JS
+
+  verify:
+    needs: select
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        tool: ${{ fromJSON(needs.select.outputs.tools) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - working-directory: tools/${{ matrix.tool == 'guidebook' && 'agent-guidebook' || matrix.tool }}
+        run: |
+          ./gradlew test spotlessCheck
+          if [[ -d tests ]]; then PYTHONPATH=bin python3 -B -m unittest discover -s tests; fi
+
+  native:
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.select.outputs.tools) }}
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      TOOL: ${{ matrix.tool }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          version: "25.0"
+          distribution: graalvm
+      - working-directory: tools/${{ matrix.tool == 'guidebook' && 'agent-guidebook' || matrix.tool }}
+        env:
+          JDK17: ${{ env.JAVA_HOME_17_X64 }}
+        run: ./gradlew ${{ matrix.tool == 'guidebook' && 'nativeGuidebook' || matrix.tool == 'workflow' && runner.os == 'Linux' && 'nativeTest' || 'nativeCompile' }}
+      - name: Prepare binaries
+        shell: bash
+        run: |
+          file=tools/$TOOL/build/native/$TOOL
+          if [[ $TOOL == guidebook ]]; then file=tools/agent-guidebook/build/guidebook; fi
+          asset=$TOOL-linux-x64
+          if [[ $RUNNER_OS == Windows ]]; then file+=.exe; asset=$TOOL-windows-x64.exe; fi
+          mkdir assets
+          cp "$file" "assets/$asset"
+          cd assets
+          sha256sum "$asset" > "$asset.sha256"
+      - if: runner.os == 'Linux'
+        run: bash scripts/test-install.sh assets "$TOOL"
+      - if: runner.os == 'Windows'
+        run: ./scripts/test-install.ps1 assets $env:TOOL
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tool }}-${{ runner.os }}
+          path: assets/*
+          if-no-files-found: error
+
+  draft-release:
+    needs: [select, verify, native]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: assets
+      - name: Attach verified files to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOOL: ${{ fromJSON(needs.select.outputs.tools)[0] }}
+        run: |
+          (cd assets && sha256sum -c "$TOOL-linux-x64.sha256" "$TOOL-windows-x64.exe.sha256")
+          notes=tools/$TOOL/RELEASE.md
+          if [[ $TOOL == guidebook ]]; then notes=tools/agent-guidebook/RELEASE.md; fi
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            test "$draft" = true
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --notes-file "$notes"
+          fi
+          gh release upload "$GITHUB_REF_NAME" assets/* --clobber

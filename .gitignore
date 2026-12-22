@@ -58,3 +58,4 @@ out/
 
 ### zvec-grep 설정 ###
 .zvec-grep/
+/.wrangler/

@@ -32,7 +32,7 @@ test {
 }
 
 
-apply from: '../../shared/gradle/native-cli.gradle'
+apply from: '../../shared/native-cli.gradle'
 
 tasks.register('nativeTest', Test) {
     dependsOn nativeCompile

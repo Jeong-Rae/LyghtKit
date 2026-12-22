@@ -42,17 +42,25 @@ guidebook hook install
 
 Codex의 `/hooks`에서 SessionStart와 PostToolUse Hook을 확인하고 신뢰합니다. 기존 사용자는 저장소마다 등록 명령을 다시 실행합니다. 세션을 시작하거나 재개할 때 Guidebook 서버가 자동으로 시작합니다. 등록을 해제하려면 `guidebook hook uninstall`을 실행합니다.
 
-## cdx와 Workflow 설치
+## Workflow와 cdx 설치
 
-Python 3.13 이상과 Git, JDK 25를 준비하고 `python install.py`를 실행합니다. 사용자 홈의 `.local/bin`을 PATH에 추가합니다.
+Linux x64에서 실행합니다.
 
-### Linux 설치
-
-로컬 빌드한 Workflow를 사용하려면 저장소 루트에서 다음 명령을 실행합니다.
-
-```bash
-export PATH="$PWD/tools/workflow/build/install/workflow/bin:$HOME/.local/bin:$PATH"
+```sh
+curl -fsSL https://tool.jeongrae.me/workflow/ | sh
+curl -fsSL https://tool.jeongrae.me/cdx/ | sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
+
+Windows x64에서는 PowerShell 7에서 실행하고 새 터미널을 엽니다.
+
+```powershell
+curl.exe -fsSL https://tool.jeongrae.me/workflow/pwsh | pwsh
+curl.exe -fsSL https://tool.jeongrae.me/cdx/pwsh | pwsh
+```
+
+[Workflow](tools/workflow/README.md)는 Git과 GitHub CLI를 사용합니다.
+[cdx](tools/cdx/README.md)로 계정을 전환하려면 Codex CLI가 필요합니다.
 
 ## 변경 게시
 
@@ -80,6 +88,11 @@ export PATH="$PWD/tools/workflow/build/install/workflow/bin:$HOME/.local/bin:$PA
 독립 라이브러리는 `libraries/`에 둡니다. `shared/gradle/`에는 두 Spring 템플릿에 공통으로 들어가는 Wrapper와 설정을 둡니다.
 각 Gradle 프로젝트는 자체 Wrapper와 설정을 사용합니다.
 
-Guidebook과 Workflow는 각 도구 코드가 바뀐 PR과 develop 푸시에서 테스트와 전체 소스의
-`spotlessCheck`를 실행합니다. 루트 `install.sh`는 Guidebook 설치 코드입니다.
-`guidebook-v*`와 `workflow-v*` 태그를 푸시하면 해당 도구를 검증하고 패키지를 초안 릴리스에 첨부합니다.
+## 네이티브 릴리스
+
+도구 버전과 `scripts/installers.mjs`의 버전을 맞춥니다. `guidebook-v*`, `workflow-v*`, `cdx-v*` 태그를 푸시하면
+GitHub Actions가 해당 도구의 Linux와 Windows 실행 파일을 검증하고 SHA-256 체크섬과 함께 초안 릴리스에 첨부합니다.
+본문은 도구 디렉터리의 `RELEASE.md`를 사용합니다.
+
+릴리스를 공개한 뒤 루트에서 `npx wrangler deploy`로 설치기를 배포합니다.
+`tool.jeongrae.me/<도구>/`와 `/sh`는 셸 설치기를, `/pwsh`는 PowerShell 설치기를 제공합니다.

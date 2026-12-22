@@ -32,7 +32,7 @@ Codex의 `/hooks`에서 SessionStart와 PostToolUse Hook을 확인하고 신뢰�
 
 ## 개발용 빌드
 
-GraalVM 25와 JDK 17, 운영체제에 맞는 C 컴파일러를 준비합니다. `tools/agent-guidebook`에서 `./gradlew nativeGuidebook`을 실행합니다. 결과는 `build/guidebook` 또는 `build/guidebook.exe`입니다. 릴리스 전에 `src/main/resources/guidebook.version`을 갱신합니다. CI에서 이 값과 태그, 설치 후 버전 출력을 대조합니다.
+GraalVM 25와 JDK 17, 운영체제에 맞는 C 컴파일러를 준비합니다. `tools/agent-guidebook`에서 `./gradlew nativeGuidebook`을 실행합니다. 결과는 `build/guidebook` 또는 `build/guidebook.exe`입니다. 릴리스 전에 `src/main/resources/guidebook.version`과 루트의 `scripts/installers.mjs`에서 버전을 갱신합니다. CI에서 이 값과 태그, 설치 후 버전 출력을 대조합니다.
 
 ## 지침 제공 방식
 

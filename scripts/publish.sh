@@ -20,7 +20,9 @@ export SPOTLESS_RATCHET_FROM=$base
 for tool in tools/* libraries/*; do
     [[ -d $tool ]] || continue
     paths=("$tool")
-    if [[ $tool == tools/agent-guidebook ]]; then paths+=(install.sh); fi
+    case $tool in
+        tools/workflow|tools/cdx) paths+=(shared/native-cli.gradle) ;;
+    esac
     if [[ $tool == tools/spring-initialize ]]; then paths+=(shared/gradle lyghtkit); fi
     if git diff --quiet "$base" HEAD -- "${paths[@]}"; then continue; fi
     if [[ -x $tool/test.sh ]]; then "$tool/test.sh"; fi
