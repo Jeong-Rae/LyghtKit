@@ -16,13 +16,7 @@ abstract class RepositoryTest {
     var c = new Commands(repo);
     Files.writeString(repo.resolve(".gitignore"), "origin.git/\n.worktree/\n");
     c.git("init", "-b", "main");
-    Path executable;
-    String archive = System.getProperty("workflow.archive");
-    if (archive != null) {
-      var unpack = Files.createDirectory(repo.resolve(".git/dist"));
-      c.exec("tar", "-xzf", archive, "-C", unpack.toString());
-      executable = unpack.resolve("workflow/workflow");
-    } else executable = Path.of(System.getProperty("workflow.executable"));
+    Path executable = Path.of(System.getProperty("workflow.executable"));
     developer = new Actor("개발자", executable, repo);
     maintainer = new Actor("관리자", executable, repo);
     c.git("config", "user.name", "Tester");

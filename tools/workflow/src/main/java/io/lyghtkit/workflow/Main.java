@@ -47,6 +47,9 @@ public final class Main {
 
   static CommandSpec commands() {
     var root = group("workflow");
+    root.version("workflow 0.2.0")
+        .addOption(
+            OptionSpec.builder("-V", "--version").versionHelp(true).description("버전 표시").build());
     var space = group("space");
     var review = group("review");
     var change = group("change");

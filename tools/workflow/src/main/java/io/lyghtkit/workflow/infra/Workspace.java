@@ -20,12 +20,20 @@ public class Workspace {
     config = WorkflowConfig.load(root, cmd);
   }
 
+  private static Path changePath(Path directory, String id, String suffix) {
+    Change.valid(id);
+    if (File.separatorChar == '\\' && id.matches("(?i)CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]")) {
+      throw new IllegalArgumentException("Windows 예약 파일 이름 " + id);
+    }
+    return directory.resolve(id + suffix);
+  }
+
   public Path path(String id) {
-    return root.resolve(".worktree").resolve(Change.valid(id));
+    return changePath(root.resolve(".worktree"), id, "");
   }
 
   public Path file(String id) {
-    return dir.resolve(Change.valid(id) + ".json");
+    return changePath(dir, id, ".json");
   }
 
   public Change get(String id) throws Exception {
