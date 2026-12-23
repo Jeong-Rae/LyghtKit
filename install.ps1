@@ -20,15 +20,15 @@
         if ($LASTEXITCODE -or $version -ne "@TOOL@ @VERSION@") { throw '@TOOL@ version check failed' }
         if ('@TOOL@' -eq 'guidebook') {
             $cache = Join-Path $HOME '.cache/agent-guidebook'
-            [IO.Directory]::CreateDirectory($cache) | Out-Null
-            if ((Get-Item -LiteralPath $cache -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $directory = [IO.Directory]::CreateDirectory($cache)
+            if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw "Unexpected link at $cache"
             }
             $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
             $acl = [Security.AccessControl.DirectorySecurity]::new()
             $acl.SetAccessRuleProtection($true, $false)
             $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-            Set-Acl -LiteralPath $cache -AclObject $acl
+            [IO.FileSystemAclExtensions]::SetAccessControl($directory, $acl)
         }
         $target = Join-Path $bin '@TOOL@.exe'
         [IO.File]::Move($temp, $target, $true)
