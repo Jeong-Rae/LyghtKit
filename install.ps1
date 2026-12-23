@@ -5,9 +5,9 @@
     }
     $bin = Join-Path $HOME '.local/bin'
     [IO.Directory]::CreateDirectory($bin) | Out-Null
-    $asset = 'guidebook-windows-x64.exe'
-    $url = "https://github.com/Jeong-Rae/LyghtKit/releases/latest/download/$asset"
-    $temp = Join-Path $bin ('.guidebook-' + [guid]::NewGuid() + '.exe')
+    $asset = '@TOOL@-windows-x64.exe'
+    $url = "https://github.com/Jeong-Rae/LyghtKit/releases/download/@TOOL@-v@VERSION@/$asset"
+    $temp = Join-Path $bin ('.@TOOL@-' + [guid]::NewGuid() + '.exe')
     try {
         $checksum = (Invoke-RestMethod "$url.sha256").Trim()
         Invoke-WebRequest $url -OutFile $temp
@@ -16,23 +16,25 @@
         if (([byte[]](Get-Content -LiteralPath $temp -AsByteStream -TotalCount 2) -join ',') -ne '77,90') {
             throw 'Invalid Windows executable'
         }
-        & $temp --version
-        if ($LASTEXITCODE) { throw 'Guidebook version check failed' }
-        $cache = Join-Path $HOME '.cache/agent-guidebook'
-        [IO.Directory]::CreateDirectory($cache) | Out-Null
-        if ((Get-Item -LiteralPath $cache -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Unexpected link at $cache"
+        $version = & $temp --version
+        if ($LASTEXITCODE -or $version -ne "@TOOL@ @VERSION@") { throw '@TOOL@ version check failed' }
+        if ('@TOOL@' -eq 'guidebook') {
+            $cache = Join-Path $HOME '.cache/agent-guidebook'
+            $directory = [IO.Directory]::CreateDirectory($cache)
+            if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Unexpected link at $cache"
+            }
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            $acl = [Security.AccessControl.DirectorySecurity]::new()
+            $acl.SetAccessRuleProtection($true, $false)
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+            [IO.FileSystemAclExtensions]::SetAccessControl($directory, $acl)
         }
-        $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
-        $acl = [Security.AccessControl.DirectorySecurity]::new()
-        $acl.SetAccessRuleProtection($true, $false)
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
-        Set-Acl -LiteralPath $cache -AclObject $acl
-        $target = Join-Path $bin 'guidebook.exe'
+        $target = Join-Path $bin '@TOOL@.exe'
         [IO.File]::Move($temp, $target, $true)
-        foreach ($name in 'guidebook.cmd', 'guidebook') {
+        foreach ($name in '@TOOL@.cmd', '@TOOL@') {
             $old = Join-Path $bin $name
-            if ((Test-Path -LiteralPath $old -PathType Leaf) -and (Select-String -LiteralPath $old -SimpleMatch 'guidebook.py' -Quiet)) {
+            if ((Test-Path -LiteralPath $old -PathType Leaf) -and (Select-String -LiteralPath $old -SimpleMatch '@TOOL@.py' -Quiet)) {
                 Remove-Item -LiteralPath $old
             }
         }

@@ -81,7 +81,7 @@ PR 게시 철회는 Change의 폐기와 구분합니다. 대상 식별자와 본
 
 ## LyghtKit 실행 계약
 
-[Java 25 CLI 설치 안내](../../../../tools/workflow/README.md)를 따릅니다.
+[네이티브 CLI 설치 안내](../../../../tools/workflow/README.md)를 따릅니다.
 기본 Worktree 루트의 `.workflow.toml`에서 `target = "develop"`을 읽습니다.
 설정 파일이 없으면 현재 Worktree의 파일을 확인합니다. 두 곳 모두 파일이 없으면
 저장소 로컬 Git 설정 `workflow.target`을 사용하며 기본값은 `main`입니다.

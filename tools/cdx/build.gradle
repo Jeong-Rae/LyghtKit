@@ -1,0 +1,21 @@
+plugins {
+    id 'application'
+    id 'com.diffplug.spotless' version '8.10.2'
+}
+repositories { mavenCentral() }
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+application { mainClass = 'io.lyghtkit.cdx.Main' }
+dependencies {
+    implementation 'com.google.code.gson:gson:2.13.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.4'
+}
+test { useJUnitPlatform() }
+spotless {
+    def base = providers.gradleProperty("spotlessRatchetFrom").orElse(providers.environmentVariable("SPOTLESS_RATCHET_FROM")).orNull
+    if (base) ratchetFrom base
+    java { googleJavaFormat('1.30.0') }
+}
+
+
+apply from: '../../shared/native-cli.gradle'

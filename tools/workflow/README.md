@@ -1,64 +1,36 @@
 # Workflow CLI
 
-## Linux x64 바이너리 설치
+## 설치
 
-Git과 GitHub CLI(`gh`)가 필요합니다. CLI 자체는 JVM 없이 실행됩니다.
-`change finish`에서 프로젝트의 Gradle 빌드를 실행하려면 해당 프로젝트의 JDK가 필요합니다.
-GitHub 계정과 저장소는 `gh auth status`, `git remote -v`로 확인합니다.
-저장소의 기본 Worktree는 병합 대상 브랜치에 둡니다.
-
-공개된 릴리즈 태그를 지정하고 빈 디렉터리에서 실행합니다.
-아래 태그는 예시입니다.
+**Linux x64**
 
 ```sh
-tag=workflow-v1.0.0
-archive=workflow-linux-x64.tar.gz
-gh release download "$tag" --repo Jeong-Rae/LyghtKit --pattern "$archive*"
-sha256sum -c "$archive.sha256" &&
-  tar -xzf "$archive" &&
-  install -Dm755 workflow/workflow "$HOME/.local/bin/workflow"
+curl -fsSL https://tool.jeongrae.me/workflow/ | sh
 export PATH="$HOME/.local/bin:$PATH"
-workflow --help
 ```
 
-## 네이티브 빌드와 릴리즈
+**Windows x64**
 
-Linux x64에서 GraalVM 25의 `native-image`, GCC, glibc 및 zlib 개발 파일을 준비합니다.
-저장소 루트에서 다음 명령을 실행합니다.
-
-```sh
-cd tools/workflow
-./gradlew spotlessApply
-./gradlew test
-./gradlew build nativeTest
+```powershell
+curl.exe -fsSL https://tool.jeongrae.me/workflow/pwsh | pwsh
 ```
 
-`nativeCompile`은 `build/native/workflow`를 만듭니다. `releaseTar`는 실행 파일과
-README를 `build/distributions/workflow-linux-x64.tar.gz`에 묶습니다.
-`nativeTest`는 두 작업을 순서대로 실행하고 압축을 푼 바이너리로 JVM 배포본과 같은 인수 시나리오를 실행합니다.
+Windows에서는 새 터미널을 엽니다.
 
-GitHub Actions는 `workflow-v1.0.0`처럼 `workflow-v*` 태그를 푸시할 때만 실행됩니다.
-빌드와 테스트가 통과하면 압축 파일과 SHA-256 체크섬을 GitHub 초안 릴리즈에
-첨부합니다. 같은 태그를 재실행하면 초안의 첨부 파일만 교체합니다.
-공개된 릴리즈는 변경하지 않습니다.
+## 의존성
 
-## JVM 설치
+| 환경 | 설치 | 실행 |
+| --- | --- | --- |
+| Linux x64 | sh, curl, GNU coreutils | Git, GitHub CLI (`gh`) |
+| Windows x64 | PowerShell 7, curl.exe | Git, GitHub CLI (`gh`) |
 
-Java 25로 개발하거나 네이티브 빌드 도구가 없는 환경에서 사용합니다.
+GitHub 계정과 저장소를 `gh auth status`와 `git remote -v`로 확인합니다.
+기본 Worktree는 병합 대상 브랜치에 둡니다. `change finish`에는 프로젝트에서 지정한 검증 도구가 필요합니다.
 
-저장소 루트에서 실행합니다. Gradle Wrapper가 실행 파일과 의존성을 만듭니다.
-종료할 때 작업 공간을 삭제하므로 설치본은 Worktree 밖에 둡니다.
+## 네이티브 빌드
 
-```sh
-cd tools/workflow
-./gradlew spotlessApply
-./gradlew test
-./gradlew build installDist
-mkdir -p "$HOME/.local/opt"
-cp -R build/install/workflow "$HOME/.local/opt/"
-export PATH="$HOME/.local/opt/workflow/bin:$PATH"
-workflow --help
-```
+GraalVM 25와 C 컴파일러를 준비합니다. `tools/workflow`에서 `./gradlew nativeCompile`을 실행하면
+`build/native`에 실행 파일이 생성됩니다. Linux에서는 `./gradlew nativeTest`로 실행 파일을 검증합니다.
 
 ## 첫 Change
 
@@ -88,8 +60,8 @@ GitHub PR 응답은 Gson으로 `PullRequest` 레코드에 매핑합니다. JSON�
 
 ## 인수 테스트
 
-`test`는 Gradle이 설치한 JVM 실행 파일을, `nativeTest`는 배포 압축 파일에서
-추출한 바이너리를 별도 프로세스로 실행합니다. 두 작업 모두 같은 시나리오를 사용합니다.
+`test`는 Gradle이 설치한 JVM 실행 파일을, `nativeTest`는 GraalVM으로 빌드한
+바이너리를 별도 프로세스로 실행합니다. 두 작업 모두 같은 시나리오를 사용합니다.
 
 개발자는 작업 공간을 열고 PR을 게시합니다. 리뷰어는 댓글을 작성하고 관리자는
 승인과 CI 상태를 확인한 뒤 Change를 종료합니다. 각 Actor는 작업 디렉터리에서

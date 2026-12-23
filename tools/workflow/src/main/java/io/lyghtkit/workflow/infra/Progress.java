@@ -71,16 +71,20 @@ public final class Progress {
 
   private static boolean interactive() {
     if ("dumb".equals(System.getenv("TERM"))) return false;
-    // Linux: inspect stderr independently of redirected stdout.
+    if (!System.getProperty("os.name").equals("Linux")) return terminal();
     try {
       String device = Files.readSymbolicLink(Path.of("/proc/self/fd/2")).toString();
       return device.startsWith("/dev/pts/")
           || device.startsWith("/dev/tty")
           || device.equals("/dev/console");
     } catch (IOException ignored) {
-      var console = System.console();
-      return console != null && console.isTerminal();
+      return terminal();
     }
+  }
+
+  private static boolean terminal() {
+    var console = System.console();
+    return console != null && console.isTerminal();
   }
 
   private synchronized void animate() {
