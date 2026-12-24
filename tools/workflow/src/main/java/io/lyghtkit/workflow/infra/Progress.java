@@ -19,6 +19,13 @@ public final class Progress {
     T run(Progress progress) throws Exception;
   }
 
+  private static final ScopedValue<Boolean> QUIET = ScopedValue.newInstance();
+  private final boolean quiet = QUIET.isBound();
+
+  public static <T> T quiet(Callable<T> work) throws Exception {
+    return ScopedValue.where(QUIET, true).call(work::call);
+  }
+
   private final String stage;
   private final long start = System.nanoTime();
   private boolean finished;
@@ -45,6 +52,7 @@ public final class Progress {
 
   public static <T> T track(String stage, Step<T> work, Function<T, String> end) throws Exception {
     var progress = new Progress(stage);
+    if (progress.quiet) return work.run(progress);
     progress.log("시작");
     var animation =
         new TimerTask() {
@@ -102,6 +110,10 @@ public final class Progress {
   }
 
   public void copyOutput(InputStream input) throws IOException {
+    if (quiet) {
+      input.transferTo(OutputStream.nullOutputStream());
+      return;
+    }
     byte[] buffer = new byte[8192];
     for (int count; (count = input.read(buffer)) != -1; ) {
       writeOutput(buffer, count);

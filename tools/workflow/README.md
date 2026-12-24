@@ -46,6 +46,9 @@ workflow review open --title '검색 결과 캐싱 추가' --body-file /tmp/pr.m
 workflow review show
 ```
 
+기본 작업 트리와 `.worktree`에서도 `workflow review show C-101`처럼 리뷰 명령에 Change ID를 지정할 수 있습니다.
+ID를 생략하면 현재 작업 공간을 사용합니다. `workflow space list`는 진행 로그 없이 목록만 출력합니다.
+
 [명령과 옵션](https://github.com/Jeong-Rae/LyghtKit/blob/develop/.agents/skills/workflow/references/cli.md),
 [작업 절차](https://github.com/Jeong-Rae/LyghtKit/blob/develop/.agents/skills/workflow/SKILL.md)를 참고하세요.
 

@@ -47,6 +47,7 @@ record Actor(String name, Path executable, Path directory) {
       var diagnostics = Files.readString(error);
       assertEquals(
           success, status == 0, () -> name + " " + args + " exit=" + status + " " + diagnostics);
+      if (success && command.equals("space list")) assertEquals("", diagnostics);
       return success ? output : diagnostics;
     } finally {
       Files.deleteIfExists(error);

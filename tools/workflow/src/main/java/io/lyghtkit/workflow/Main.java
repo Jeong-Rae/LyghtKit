@@ -27,6 +27,11 @@ public final class Main {
         return;
       }
       var options = parsed;
+      if (options.commandSpec().qualifiedName().equals("workflow space list")) {
+        var list = Progress.quiet(() -> execute(action, options));
+        if (!list.isEmpty()) System.out.println(list);
+        return;
+      }
       System.out.println(
           Progress.command(options.commandSpec().qualifiedName(), () -> execute(action, options)));
     } catch (Exception error) {
@@ -41,13 +46,20 @@ public final class Main {
             FileChannel.open(
                 w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
         var lock = Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
+      if (args.commandSpec().qualifiedName().startsWith("workflow review ")) {
+        String id = args.matchedPositionalValue(0, null);
+        if (id != null) {
+          w.verify(w.get(id));
+          w = new Workspace(w.path(id));
+        }
+      }
       return action.run(w, args);
     }
   }
 
   static CommandSpec commands() {
     var root = group("workflow");
-    root.version("workflow 0.2.0")
+    root.version("workflow 0.2.1")
         .addOption(
             OptionSpec.builder("-V", "--version").versionHelp(true).description("버전 표시").build());
     var space = group("space");
@@ -164,6 +176,7 @@ public final class Main {
 
   private static void bind(CommandSpec parent, String name, Action action, ArgSpec... args) {
     var spec = help(CommandSpec.wrapWithoutInspection(action).name(name));
+    if (parent.qualifiedName().startsWith("workflow review")) spec.add(changeArg());
     for (var arg : args) spec.add(arg);
     parent.addSubcommand(name, spec);
   }
