@@ -93,6 +93,10 @@ command = ["make", "verify"]
 
 Workflow는 병합 대상 브랜치를 동기화한 뒤 기본 Worktree 루트에서 이 명령을 실행합니다. 명령이 실패하면 작업 공간을 보존합니다. 실패 원인을 해결한 뒤 같은 Change에 `finish`를 다시 실행하면 검증과 정리를 이어갑니다.
 
+Git이 작업 트리 등록만 해제하고 폴더를 남겼다면 기본 작업 트리에서 `workflow change finish C-101`을 다시 실행합니다.
+Workflow는 남은 파일을 게시한 로컬 커밋과 비교합니다. 수정한 파일이나 Git이 무시하지 않는 새 파일이 있으면 정리를 중단합니다.
+Git이 무시하는 빌드 결과와 의존성 폴더는 함께 삭제합니다.
+
 기존 `.workflow.properties`는 읽지 않습니다. 전환 시 CLI도 함께 업데이트하세요. 이전 CLI를 함께 사용하는 동안에는 `git config --local workflow.target develop`으로 같은 대상을 지정할 수 있습니다.
 
 ## Change ID 발급

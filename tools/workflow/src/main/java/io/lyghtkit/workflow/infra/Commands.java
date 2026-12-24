@@ -6,7 +6,11 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.FutureTask;
 
-public record Commands(Path cwd) {
+public record Commands(Path cwd, Path index) {
+  public Commands(Path cwd) {
+    this(cwd, null);
+  }
+
   public record Result(int status, String output) {}
 
   public Result run(String... args) throws Exception {
@@ -40,6 +44,7 @@ public record Commands(Path cwd) {
 
   private Result launch(Progress progress, boolean stream, String[] args) throws Exception {
     var pb = new ProcessBuilder(args).directory(cwd.toFile()).redirectErrorStream(stream);
+    if (index != null) pb.environment().put("GIT_INDEX_FILE", index.toString());
     pb.environment().put("GIT_TERMINAL_PROMPT", "0");
     pb.environment().put("GH_PROMPT_DISABLED", "1");
     var p = pb.start();

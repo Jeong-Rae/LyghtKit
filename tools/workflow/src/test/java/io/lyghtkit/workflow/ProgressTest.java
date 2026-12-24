@@ -21,7 +21,7 @@ class ProgressTest {
     var buffer = new ByteArrayOutputStream();
     try (var log = new PrintStream(buffer, true, StandardCharsets.UTF_8)) {
       System.setErr(log);
-      assertEquals("result", new Commands(root).exec("./command", "argument"));
+      assertEquals("result", new Commands(root).exec("sh", "./command", "argument"));
     } finally {
       System.setErr(original);
     }
@@ -47,17 +47,17 @@ class ProgressTest {
                   Progress.command(
                       "workflow change finish",
                       () -> {
-                        new Commands(root).verify(List.of("./verify", "test"));
+                        new Commands(root).verify(List.of("sh", "./verify", "test"));
                         return "";
                       }));
-      assertTrue(failure.getMessage().contains("[./verify, test] (" + root + ") 종료 코드 5"));
+      assertTrue(failure.getMessage().contains("[sh, ./verify, test] (" + root + ") 종료 코드 5"));
     } finally {
       System.setErr(original);
     }
     var output = buffer.toString(StandardCharsets.UTF_8);
-    assertTrue(output.contains("종료 검증 ./verify 시작"));
+    assertTrue(output.contains("종료 검증 sh 시작"));
     assertTrue(output.contains("details"));
-    assertTrue(output.contains("종료 검증 ./verify 종료 코드 5"));
+    assertTrue(output.contains("종료 검증 sh 종료 코드 5"));
     assertTrue(output.contains("workflow change finish 실패"));
     assertTrue(output.contains("초)"));
   }
