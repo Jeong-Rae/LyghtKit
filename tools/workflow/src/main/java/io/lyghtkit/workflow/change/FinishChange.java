@@ -44,7 +44,7 @@ public record FinishChange(Workspace w) {
       throws Exception {
     if (!pr.merged() && !pr.open()) throw new IllegalStateException("열렸거나 병합된 PR이 필요합니다");
     var path = w.path(change.id());
-    if (!pr.merged() || Files.exists(path)) {
+    if (!pr.merged() || Files.exists(path.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
       w.verify(change);
       w.clean(path);
     }
@@ -93,11 +93,17 @@ public record FinishChange(Workspace w) {
     removeRemote(main, pr.headRefName(), pr.headRefOid());
 
     var path = w.path(change.id());
-    if (Files.exists(path)) {
+    if (Files.exists(path.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
       w.verify(change);
       w.clean(path);
-      main.git("worktree", "remove", path.toString());
+      if (!main.git("rev-parse", change.branch()).equals(localHead))
+        throw new IOException("작업 브랜치가 변경되었습니다");
+      var result = main.run("git", "worktree", "remove", path.toString());
+      if (result.status() != 0 && Files.exists(path.resolve(".git"), LinkOption.NOFOLLOW_LINKS))
+        throw new IOException("작업 트리 삭제 실패 " + path);
     }
+    if (Files.exists(path, LinkOption.NOFOLLOW_LINKS))
+      new RemainingFiles(w, path).remove(localHead);
     if (localHead != null) main.git("update-ref", "-d", "refs/heads/" + change.branch(), localHead);
     Files.delete(w.file(change.id()));
   }

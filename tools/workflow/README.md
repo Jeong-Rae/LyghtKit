@@ -46,6 +46,9 @@ workflow review open --title '검색 결과 캐싱 추가' --body-file /tmp/pr.m
 workflow review show
 ```
 
+기본 작업 트리와 `.worktree`에서도 `workflow review show C-101`처럼 리뷰 명령에 Change ID를 지정할 수 있습니다.
+ID를 생략하면 현재 작업 공간을 사용합니다. `workflow space list`는 진행 로그 없이 목록만 출력합니다.
+
 [명령과 옵션](https://github.com/Jeong-Rae/LyghtKit/blob/develop/.agents/skills/workflow/references/cli.md),
 [작업 절차](https://github.com/Jeong-Rae/LyghtKit/blob/develop/.agents/skills/workflow/SKILL.md)를 참고하세요.
 
@@ -89,6 +92,10 @@ command = ["make", "verify"]
 `change finish`는 기본 Worktree의 `finish.command`를 병합 전에 확인합니다. 배열의 첫 문자열에는 실행 파일을 지정하고 이후 문자열에는 인자를 하나씩 지정합니다. 저장소에서 여러 도구를 사용하면 Make 대상이나 스크립트에 실행 순서를 정의합니다.
 
 Workflow는 병합 대상 브랜치를 동기화한 뒤 기본 Worktree 루트에서 이 명령을 실행합니다. 명령이 실패하면 작업 공간을 보존합니다. 실패 원인을 해결한 뒤 같은 Change에 `finish`를 다시 실행하면 검증과 정리를 이어갑니다.
+
+Git이 작업 트리 등록만 해제하고 폴더를 남겼다면 기본 작업 트리에서 `workflow change finish C-101`을 다시 실행합니다.
+Workflow는 남은 파일을 게시한 로컬 커밋과 비교합니다. 수정한 파일이나 Git이 무시하지 않는 새 파일이 있으면 정리를 중단합니다.
+Git이 무시하는 빌드 결과와 의존성 폴더는 함께 삭제합니다.
 
 기존 `.workflow.properties`는 읽지 않습니다. 전환 시 CLI도 함께 업데이트하세요. 이전 CLI를 함께 사용하는 동안에는 `git config --local workflow.target develop`으로 같은 대상을 지정할 수 있습니다.
 

@@ -1,4 +1,4 @@
-export const versions = { guidebook: "0.3.0", workflow: "0.2.0", cdx: "0.1.0" };
+export const versions = { guidebook: "0.3.0", workflow: "0.2.1", cdx: "0.1.0" };
 
 export function route(request, shell, powershell) {
   if (!["GET", "HEAD"].includes(request.method)) {

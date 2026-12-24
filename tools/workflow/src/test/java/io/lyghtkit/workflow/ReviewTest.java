@@ -41,6 +41,8 @@ class ReviewTest extends RepositoryTest {
     assertTrue(developer.run("review update --title 수정").contains("diff"));
     assertTrue(calls().contains("edit 101 --title [A] 수정"));
     assertTrue(developer.run("review show").contains("diff"));
+    assertTrue(developer.at(repo).run("review show A").contains("diff"));
+    assertTrue(developer.at(repo.resolve(".worktree")).run("review show A").contains("diff"));
     assertTrue(calls().contains("statusCheckRollup"));
     assertEquals("closed", developer.run("review delete"));
     assertTrue(reviewer.run("review show").contains("\"state\":\"CLOSED\""));

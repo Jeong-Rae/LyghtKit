@@ -192,6 +192,30 @@ class FinishTest extends RepositoryTest {
   }
 
   @Test
+  void resumesFromRootAfterGitRemovedRegistration() throws Exception {
+    prepare(false);
+    Files.copy(state.resolve("merged"), state.resolve("pr"), StandardCopyOption.REPLACE_EXISTING);
+    main.git("push", "origin", squash + ":refs/heads/main");
+    main.git("worktree", "remove", at.toString());
+    Files.createDirectories(at);
+    var extra = Files.writeString(at.resolve("extra"), "local");
+    maintainer.denied("미커밋", "change finish A");
+    Files.delete(extra);
+    var tracked = Files.writeString(at.resolve("verify"), "local");
+    maintainer.denied("미커밋", "change finish A");
+    Files.copy(
+        repo.resolve("verify"),
+        tracked,
+        StandardCopyOption.REPLACE_EXISTING,
+        StandardCopyOption.COPY_ATTRIBUTES);
+    var ignored = Files.createDirectories(at.resolve("origin.git/cache"));
+    Files.createSymbolicLink(ignored.resolve("link"), state);
+    assertEquals("A " + squash, maintainer.at(repo.resolve(".worktree")).run("change finish A"));
+    assertTrue(Files.exists(state.resolve("pr")));
+    assertFalse(Files.exists(at));
+  }
+
+  @Test
   void maintainerFinishesWithoutRegisteredChecks() throws Exception {
     prepare(false);
     Files.writeString(state.resolve("checks"), "[]");
