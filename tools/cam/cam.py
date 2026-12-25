@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,28 +31,61 @@ def atomic_write(path, content):
         Path(temporary).unlink(missing_ok=True)
 
 
-@contextmanager
-def locked(path):
-    with path.open("a+b") as stream:
+class Platform:
+    @staticmethod
+    def current():
         if os.name == "nt":
-            import msvcrt
-            stream.seek(0)
-            if not stream.read(1):
-                stream.write(b"\0")
-                stream.flush()
+            return WindowsPlatform()
+        if os.name == "posix":
+            return PosixPlatform()
+        raise RuntimeError(f"Unsupported platform: {os.name}")
+
+    def codex_executable(self):
+        executable = shutil.which("codex")
+        if executable is None:
+            raise RuntimeError("Codex executable not found.")
+        return executable
+
+    def validate_account_name(self, name):
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", name):
+            raise ValueError("Invalid account name.")
+        if re.fullmatch(r"CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]", name, re.IGNORECASE):
+            raise ValueError("Reserved account name.")
+
+    def restart_codex(self, executable, home):
+        subprocess.run(
+            [executable, "app-server", "daemon", "restart"],
+            env={**os.environ, "CODEX_HOME": str(home)},
+            check=True,
+        )
+
+
+class PosixPlatform(Platform):
+    @contextmanager
+    def locked(self, path):
+        import fcntl
+
+        with path.open("a+b") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+class WindowsPlatform(Platform):
+    @contextmanager
+    def locked(self, path):
+        import msvcrt
+
+        with path.open("a+b") as stream:
             stream.seek(0)
             msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if os.name == "nt":
+            try:
+                yield
+            finally:
                 stream.seek(0)
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 @dataclass(frozen=True)
@@ -114,7 +148,8 @@ class Account:
 
 
 class Accounts:
-    def __init__(self, directory):
+    def __init__(self, directory, platform):
+        self.platform = platform
         self.directory = directory
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
 
@@ -134,8 +169,7 @@ class Accounts:
         return matches[0] if matches else None
 
     def add(self, name, snapshot):
-        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", name):
-            raise ValueError("Invalid account name.")
+        self.platform.validate_account_name(name)
         directory = self.directory / name
         if directory.exists():
             raise ValueError(f"Account already exists: {name}")
@@ -151,8 +185,9 @@ class Accounts:
 
 
 class Codex:
-    def __init__(self, home):
+    def __init__(self, home, platform):
         self.home = home
+        self.platform = platform
 
     def snapshot(self):
         return Snapshot.read(self.home)
@@ -160,22 +195,22 @@ class Codex:
     def restore(self, snapshot):
         snapshot.write(self.home)
 
-    def restart(self):
-        subprocess.run(
-            ["codex", "app-server", "daemon", "restart"],
-            env={**os.environ, "CODEX_HOME": str(self.home)},
-            check=True,
-        )
+    def executable(self):
+        return self.platform.codex_executable()
+
+    def restart(self, executable):
+        self.platform.restart_codex(executable, self.home)
 
 
 class Cam:
-    def __init__(self, home):
-        self.codex = Codex(home)
-        self.accounts = Accounts(home / "cam" / "accounts")
+    def __init__(self, home, platform):
+        self.platform = platform
+        self.codex = Codex(home, platform)
+        self.accounts = Accounts(home / "cam" / "accounts", platform)
         self.lock = home / "cam" / "switch.lock"
 
     def list(self):
-        with locked(self.lock):
+        with self.platform.locked(self.lock):
             accounts = self.accounts.all()
             if not accounts:
                 print("No accounts registered.")
@@ -192,13 +227,13 @@ class Cam:
         name = input("Account name: ").strip()
         if not name:
             return
-        with locked(self.lock):
+        with self.platform.locked(self.lock):
             snapshot = self.codex.snapshot()
             account = self.accounts.add(name, snapshot)
             print(f"Added {account.name}.")
 
     def switch(self):
-        with locked(self.lock):
+        with self.platform.locked(self.lock):
             accounts = self.accounts.all()
             if not accounts:
                 print("No accounts registered.")
@@ -213,6 +248,7 @@ class Cam:
             selected = self.select(accounts)
             if selected is None or selected == active:
                 return
+            executable = self.codex.executable()
             target = selected.snapshot()
             # Preserve credentials refreshed by Codex before switching.
             current = self.codex.snapshot()
@@ -223,7 +259,7 @@ class Cam:
                 self.codex.restore(current)
                 raise
             try:
-                self.codex.restart()
+                self.codex.restart(executable)
             except (OSError, subprocess.CalledProcessError):
                 raise RuntimeError(
                     "Account files switched, but Codex daemon restart failed."
@@ -249,7 +285,7 @@ def main():
     parser.add_argument("command", choices=("list", "add", "switch"))
     args = parser.parse_args()
     try:
-        cam = Cam(codex_home())
+        cam = Cam(codex_home(), Platform.current())
         match args.command:
             case "list":
                 cam.list()
