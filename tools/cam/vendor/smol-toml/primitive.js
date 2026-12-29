@@ -93,7 +93,7 @@ export function parseString(ctx) {
                 let len = c === 0x78 /* x */ ? 2 : c === 0x75 /* u */ ? 4 : 8;
                 for (let j = 0; j < len; j++, ctx.p++) {
                     let hex = ctx.s.charCodeAt(ctx.p);
-                    let digit = 
+                    let digit =
                     /* 0-9 */ hex >= 0x30 && hex <= 0x39 ? hex - 0x30 :
                         /* A-F */ hex >= 0x41 && hex <= 0x46 ? hex - 0x41 + 10 :
                             /* a-f */ hex >= 0x61 && hex <= 0x66 ? hex - 0x61 + 10 : -1;
