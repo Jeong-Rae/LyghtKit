@@ -59,10 +59,23 @@ Git으로 직접 푸시하면 로컬 검증을 건너뜁니다.
 
 ## 설치기 배포
 
-도구와 `scripts/installers.mjs`의 버전을 맞추고 도구별 `RELEASE.md`에 릴리스 본문을 작성합니다.
+도구 버전을 `scripts/installers.mjs`와 맞추고 도구별 `RELEASE.md`에 릴리스 본문을 작성합니다.
+
+### Guidebook과 Workflow, cdx
+
 `guidebook-v*`와 `workflow-v*`, `cdx-v*` 중 해당 태그를 푸시하면 GitHub Actions가 Linux와 Windows 실행 파일을 초안 릴리스에 첨부합니다.
 
+### cam
+
+`tools/cam/cam.py`의 버전을 확인하고 병합된 커밋에 `cam-v<버전>` 태그를 붙여 푸시합니다.
+첫 태그는 `cam-v0.1.0`입니다.
+
+[cam 워크플로](.github/workflows/cam.yml)가 태그와 버전의 일치 여부를 확인하고 Linux와 Windows에서 설치를 검증합니다.
+두 환경에서 모두 통과하면 초안 릴리스에서 [릴리스 본문](tools/cam/RELEASE.md)과 `cam.py`, `cam.py.sha256`을 확인합니다.
+
+### 릴리스 공개 후 배포
+
 ```bash
-# 릴리스를 공개한 뒤 설치기를 배포합니다.
+# 릴리스를 공개한 뒤 저장소 루트에서 설치기를 배포합니다.
 npx wrangler deploy
 ```
