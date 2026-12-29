@@ -29,6 +29,7 @@ public record Github(Workspace w, Change change, String repo) {
 
     var repo = repository(w);
     var reference = selector.matches("#[0-9]+") ? selector.substring(1) : selector;
+    Progress.step(reference + " PR 조회");
     var pr = resolveSelector(w, repo, reference);
     var id = Change.idFromPullRequestTitle(pr.title());
     var localChange = w.findByIdOrBranch(id);
@@ -61,6 +62,7 @@ public record Github(Workspace w, Change change, String repo) {
   public PullRequest changePullRequest() throws Exception {
     var number = change.prNumber();
     if (number == null) return pr();
+    Progress.step("PR #" + number + " 조회");
     return pullRequest(number);
   }
 
@@ -71,7 +73,9 @@ public record Github(Workspace w, Change change, String repo) {
   }
 
   public PullRequest squashMerge(PullRequest pr) throws Exception {
+    Progress.step("PR #" + pr.id() + " 병합 권한 확인");
     requireMergeApproval(pr);
+    Progress.step("PR #" + pr.id() + " CI 결과 확인");
     rejectFailedChecks(pr);
     gh(
         "merge",
@@ -82,12 +86,25 @@ public record Github(Workspace w, Change change, String repo) {
         "--subject",
         pr.title());
 
+    Progress.step("PR #" + pr.id() + " 병합 결과 확인");
     var merged = pullRequest(pr.number());
     merged.verifyMergeOf(pr);
     return merged;
   }
 
   public String gh(String... args) throws Exception {
+    String action =
+        switch (args[0]) {
+          case "merge" -> "스쿼시 병합";
+          case "ready" -> Arrays.asList(args).contains("--undo") ? "초안으로 전환" : "리뷰 준비 상태로 전환";
+          case "close" -> "닫기";
+          case "reopen" -> "다시 열기";
+          case "edit" -> "수정";
+          case "diff" -> "변경 내용 조회";
+          default -> null;
+        };
+    if (action != null) Progress.step("PR #" + args[1] + " " + action);
+    if (args[0].equals("create")) Progress.step(change.branch() + " 초안 PR 생성");
     return runPr(w, repo, args);
   }
 
@@ -111,6 +128,7 @@ public record Github(Workspace w, Change change, String repo) {
   }
 
   public PullRequest find() throws Exception {
+    Progress.step(change.branch() + " PR 조회");
     var found = findByHead(w, repo, change.branch());
     return found == null ? null : validateIdentity(found);
   }
@@ -151,6 +169,7 @@ public record Github(Workspace w, Change change, String repo) {
   }
 
   public void push() throws Exception {
+    Progress.step(change.branch() + " 커밋 게시");
     w.cmd.git("push", "origin", "HEAD:refs/heads/" + change.branch());
   }
 

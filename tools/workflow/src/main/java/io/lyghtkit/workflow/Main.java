@@ -45,7 +45,14 @@ public final class Main {
     try (var channel =
             FileChannel.open(
                 w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
-        var lock = Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
+        var lock =
+            Progress.track(
+                progress -> {
+                  var acquired = channel.tryLock();
+                  if (acquired != null) return acquired;
+                  Progress.step("작업 공간 잠금 대기");
+                  return channel.lock();
+                })) {
       if (args.commandSpec().qualifiedName().startsWith("workflow review ")) {
         String id = args.matchedPositionalValue(0, null);
         if (id != null) {

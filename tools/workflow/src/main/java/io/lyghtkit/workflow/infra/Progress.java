@@ -8,72 +8,88 @@ import java.util.Locale;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.Callable;
-import java.util.function.Function;
 
 public final class Progress {
   private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
   private static final Timer TIMER = new Timer("workflow-progress", true);
+  private static final ScopedValue<Boolean> QUIET = ScopedValue.newInstance();
+  private static final ScopedValue<Progress> CURRENT = ScopedValue.newInstance();
 
   @FunctionalInterface
   public interface Step<T> {
     T run(Progress progress) throws Exception;
   }
 
-  private static final ScopedValue<Boolean> QUIET = ScopedValue.newInstance();
-  private final boolean quiet = QUIET.isBound();
-
   public static <T> T quiet(Callable<T> work) throws Exception {
     return ScopedValue.where(QUIET, true).call(work::call);
   }
 
-  private final String stage;
-  private final long start = System.nanoTime();
-  private boolean finished;
+  private final boolean quiet = QUIET.isBound();
+  private final boolean live;
+  private final PrintStream out;
+  private TimerTask animation;
+  private String active;
+  private String pending;
+  private boolean visible;
   private boolean lineStart = true;
-  private boolean indicator;
   private int dots;
 
-  private Progress(String stage) {
-    this.stage = stage;
+  Progress(PrintStream out, boolean live) {
+    this.out = out;
+    this.live = live;
   }
 
   public static <T> T command(String name, Callable<T> work) throws Exception {
-    var progress = new Progress(name);
-    progress.log("시작");
+    if (QUIET.isBound()) return work.call();
+    if (CURRENT.isBound()) CURRENT.get().endStep("완료");
+    return new Progress(System.err, interactive() && System.getenv("NO_COLOR") == null)
+        .runCommand(name, work);
+  }
+
+  <T> T runCommand(String name, Callable<T> work) throws Exception {
+    long start = System.nanoTime();
+    if (live) show("시작", name);
+    else print("시작", name);
     boolean success = false;
     try {
-      T result = work.call();
+      T result = ScopedValue.where(CURRENT, this).call(work::call);
       success = true;
       return result;
     } finally {
-      progress.finish(success ? "완료" : "실패");
+      String status = success ? "완료" : "실패";
+      endStep(status);
+      double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
+      print(status, name + String.format(Locale.ROOT, " (%.1f초)", seconds));
     }
   }
 
-  public static <T> T track(String stage, Step<T> work, Function<T, String> end) throws Exception {
-    var progress = new Progress(stage);
-    if (progress.quiet) return work.run(progress);
-    progress.log("시작");
-    var animation =
-        new TimerTask() {
-          @Override
-          public void run() {
-            progress.animate();
-          }
-        };
-    if (interactive()) {
-      TIMER.schedule(animation, 400, 400);
-    }
+  public static void step(String description) {
+    if (CURRENT.isBound() && !QUIET.isBound()) CURRENT.get().beginStep(description);
+  }
 
-    String status = "실패";
+  private synchronized void beginStep(String description) {
+    if (!live) {
+      print("진행", description);
+      return;
+    }
+    endStep("완료");
+    pending = description;
+    show("진행", description);
+  }
+
+  private synchronized void endStep(String status) {
+    clear();
+    if (pending != null) print(status, pending);
+    pending = null;
+  }
+
+  public static <T> T track(Step<T> work) throws Exception {
+    var progress =
+        CURRENT.isBound() && !QUIET.isBound() ? CURRENT.get() : new Progress(System.err, false);
     try {
-      T result = work.run(progress);
-      status = end.apply(result);
-      return result;
+      return work.run(progress);
     } finally {
-      animation.cancel();
-      TIMER.purge();
-      progress.finish(status);
+      progress.finishOutput();
     }
   }
 
@@ -95,18 +111,43 @@ public final class Progress {
     return console != null && console.isTerminal();
   }
 
-  private synchronized void animate() {
-    if (finished || !lineStart) return;
-    dots = dots % 3 + 1;
-    System.err.print("\r" + ".".repeat(dots) + " ".repeat(3 - dots));
-    System.err.flush();
-    indicator = true;
+  private synchronized void show(String status, String message) {
+    active = format(status, message);
+    draw();
+    animation =
+        new TimerTask() {
+          @Override
+          public void run() {
+            synchronized (Progress.this) {
+              if (animation != this || !lineStart) return;
+              dots = dots % 3 + 1;
+              draw();
+            }
+          }
+        };
+    TIMER.schedule(animation, 400, 400);
   }
 
-  private void clearIndicator() {
-    if (!indicator) return;
-    System.err.print("\r   \r");
-    indicator = false;
+  private void draw() {
+    // 긴 명령도 진행 중에는 한 줄에만 표시하고 확정된 로그는 줄바꿈을 허용합니다.
+    out.print("\r\033[2K\033[?7l" + active + ".".repeat(dots) + "\033[?7h");
+    out.flush();
+    visible = true;
+  }
+
+  private void erase() {
+    if (visible) out.print("\r\033[2K");
+    visible = false;
+  }
+
+  private void clear() {
+    if (animation != null) {
+      animation.cancel();
+      TIMER.purge();
+      animation = null;
+    }
+    erase();
+    dots = 0;
   }
 
   public void copyOutput(InputStream input) throws IOException {
@@ -122,23 +163,33 @@ public final class Progress {
 
   private synchronized void writeOutput(byte[] buffer, int count) {
     if (count == 0) return;
-    clearIndicator();
-    System.err.write(buffer, 0, count);
-    System.err.flush();
+    erase();
+    out.write(buffer, 0, count);
+    out.flush();
     lineStart = buffer[count - 1] == '\n';
     dots = 0;
   }
 
-  private synchronized void finish(String status) {
-    finished = true;
-    clearIndicator();
-    if (!lineStart) System.err.println();
-    log(status);
+  private synchronized void finishOutput() {
+    if (!lineStart) out.println();
+    lineStart = true;
   }
 
-  private void log(String status) {
-    double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
-    System.err.printf(
-        Locale.ROOT, "[%s] %s %s (%.1f초)%n", LocalTime.now().format(CLOCK), stage, status, seconds);
+  private void print(String status, String message) {
+    out.println(format(status, message));
+  }
+
+  private String format(String status, String message) {
+    String label = "[" + status + "]";
+    if (live) {
+      int color =
+          switch (status) {
+            case "완료" -> 32;
+            case "실패" -> 31;
+            default -> 36;
+          };
+      label = "\033[" + color + "m" + label + "\033[0m";
+    }
+    return "[" + LocalTime.now().format(CLOCK) + "] " + label + " " + message;
   }
 }

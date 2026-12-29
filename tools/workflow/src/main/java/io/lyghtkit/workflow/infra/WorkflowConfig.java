@@ -69,7 +69,7 @@ public record WorkflowConfig(String target, String changePrefix) {
     return switch (local.status()) {
       case 0 -> local.output();
       case 1 -> "main";
-      default -> throw new IOException("workflow.target 설정을 읽을 수 없습니다");
+      default -> throw local.failure("workflow.target 설정을 읽을 수 없습니다");
     };
   }
 }
