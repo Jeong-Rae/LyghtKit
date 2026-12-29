@@ -1,32 +1,40 @@
-
 # Task Graph
 
-Create and manage canonical JSON Task Cards in `tasks/`.
+Task Graph registers JSON Task Cards in `tasks/` and validates dependencies between Tasks.
 
-## Goal
+Run the scripts from the repository root with Node.js. To override `./tasks`, pass `--tasks-dir` with your directory path to each command except the linter.
 
-Turn product requirements and project context into a validated Task Graph of independently deployable Tasks and sequential, verifiable Steps.
+## Register a Task
 
-## Core Model
-
-- A Task is a deployable unit of work organized around exactly one Goal. It must be independently deployable after its direct prerequisites are complete.
-- A Step is a sequential, independently verifiable unit of work within one Task. It is not a commit, branch, pull request, or DAG node.
-- The Task Graph contains only Tasks. `depends_on` contains direct prerequisites only and must not contain cycles, self-references, duplicates, or transitive dependencies.
-
-Every Task and Step needs at least one Verification. Do not start a later Step until the preceding Step is verified and marked `done`. A Task can be marked `done` only after all Steps and Task-level Verification succeed.
-
-Use [the canonical Task Card example](references/task-card.example.json) when creating or editing a Card. Preserve a user-provided Task ID.
-
-## Scripts
-
-Use the scripts/clickup/task-graph directory and invoke its scripts directly with Node.js. The scripts use only Node.js standard modules and require no package installation.
+Follow the [Task Card example](references/task-card.example.json). Give each Task one Goal and a sequence of Steps. Each Task must be independently deployable once its prerequisites are complete. Include at least one Verification for the Task and for each Step.
 
 ```sh
-node scripts/clickup/task-graph/scripts/issue-task-id.mjs [--tasks-dir <path>]
-node scripts/clickup/task-graph/scripts/lint-task.mjs <card-file>
-node scripts/clickup/task-graph/scripts/add-task.mjs register <card-file> [--depends-on <task-id>...] [--tasks-dir <path>]
-node scripts/clickup/task-graph/scripts/add-task.mjs dependency <task-id> <dependency-id> [--tasks-dir <path>]
-node scripts/clickup/task-graph/scripts/validate-tasks.mjs [--tasks-dir <path>]
+# Create the default Task directory before first use.
+mkdir -p tasks
+
+# Skip ID generation if the user supplied an ID.
+node scripts/clickup/task-graph/scripts/issue-task-id.mjs
+
+# Save the source card outside tasks/ with that ID. Set its path here.
+card=./task-card.json
+node scripts/clickup/task-graph/scripts/lint-task.mjs "$card"
+
+# Fix lint errors first. For direct prerequisites, append --depends-on followed by their IDs.
+node scripts/clickup/task-graph/scripts/add-task.mjs register "$card"
+node scripts/clickup/task-graph/scripts/validate-tasks.mjs
 ```
 
-The default Task directory is `./tasks`. Issue a new ID only when the user did not provide one. Add dependencies only through `add-task.mjs`; never edit `depends_on` directly. Run `lint-task.mjs` before registration and `validate-tasks.mjs` after every graph change.
+## Add a dependency
+
+Only use `add-task.mjs` to change `depends_on`. List direct prerequisites once. Exclude self-references and cycles.
+
+```sh
+# Set TASK_ID and DEPENDENCY_ID to the Task and its prerequisite.
+node scripts/clickup/task-graph/scripts/add-task.mjs dependency "${TASK_ID:?}" "${DEPENDENCY_ID:?}"
+node scripts/clickup/task-graph/scripts/validate-tasks.mjs
+```
+
+## Complete a Task
+
+Verify each Step and mark it `done` before starting the next one.
+Mark the Task `done` only after all Steps and Task-level Verifications pass.

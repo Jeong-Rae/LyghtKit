@@ -56,3 +56,4 @@ GitHub 릴리스 본문은 [릴리스 작성 가이드](RealeasGuide.md)를 따�
 # 전문 스킬
 
 - `$writing-guide`를 사용해야 합니다. 텍스트 기반 콘텐츠와 대화 응답을 작성, 수정, 검토할 때 스킬이 정한 글쓰기 기준을 적용해야 합니다.
+- README를 작성, 수정, 검토할 때는 [`$guidelines-for-readme`](.agents/skills/guidelines-for-readme/SKILL.md)를 함께 적용합니다.
