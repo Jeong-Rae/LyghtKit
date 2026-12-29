@@ -1,6 +1,6 @@
 # LyghtKit
 
-Spring 프로젝트를 생성하고 Codex 지침과 GitHub PR을 관리하는 도구 모음입니다.
+LyghtKit은 AI 에이전트와 함께 작업하기 좋은 환경을 만드는 개인용 개발 도구 모음입니다.
 
 ## 도구 설치
 
