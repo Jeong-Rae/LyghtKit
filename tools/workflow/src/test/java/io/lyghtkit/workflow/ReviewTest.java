@@ -123,6 +123,29 @@ class ReviewTest extends RepositoryTest {
   }
 
   @Test
+  void readyExplainsHowToFinishMergedChange() throws Exception {
+    var file = state.resolve("pr");
+    Files.writeString(file, Files.readString(file).replace("OPEN", "MERGED"));
+    var root = maintainer.at(repo);
+    root.denied(
+        "이미 병합되었습니다(PR #101). 병합 후 검증과 정리를 계속하려면 workflow change finish A", "change ready A");
+    assertFalse(calls().contains("pr ready"));
+  }
+
+  @Test
+  void readyFindsMergedChangeAfterLocalCleanup() throws Exception {
+    var file = state.resolve("pr");
+    Files.writeString(file, Files.readString(file).replace("OPEN", "MERGED"));
+    Files.delete(new Workspace(repo).file("A"));
+    maintainer
+        .at(repo)
+        .denied(
+            "이미 병합되었습니다(PR #101). 로컬 Change 기록이 없습니다. 추가 작업은 workflow change id", "change ready A");
+    assertTrue(calls().contains("--state all --limit 1 --head feature/A"));
+    assertFalse(calls().contains("pr ready"));
+  }
+
+  @Test
   void unknownChangeDoesNotFallBackToCurrentOne() throws Exception {
     maintainer.denied("지정한 PR 번호 또는 브랜치", "change ready missing");
     var lookups = calls();
