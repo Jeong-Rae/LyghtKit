@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,11 +62,12 @@ class Platform:
 
 class PosixPlatform(Platform):
     @contextmanager
-    def locked(self, path):
+    def locked(self, path, *, wait=True):
         import fcntl
 
         with path.open("a+b") as stream:
-            fcntl.flock(stream, fcntl.LOCK_EX)
+            flags = fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB
+            fcntl.flock(stream, flags)
             try:
                 yield
             finally:
@@ -75,12 +76,13 @@ class PosixPlatform(Platform):
 
 class WindowsPlatform(Platform):
     @contextmanager
-    def locked(self, path):
+    def locked(self, path, *, wait=True):
         import msvcrt
 
         with path.open("a+b") as stream:
             stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+            mode = msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK
+            msvcrt.locking(stream.fileno(), mode, 1)
             try:
                 yield
             finally:
@@ -143,8 +145,14 @@ class Account:
             raise ValueError("Account identity mismatch.")
         snapshot.write(self.directory)
 
-    def restore(self, home):
-        self.snapshot().write(home)
+    @contextmanager
+    def in_use(self, platform):
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(platform.locked(self.directory / ".run.lock", wait=False))
+            except (BlockingIOError, PermissionError) as error:
+                raise RuntimeError(f"Account in use: {self.name}") from error
+            yield
 
 
 class Accounts:
@@ -161,6 +169,12 @@ class Accounts:
             and not path.is_symlink()
             and not path.name.startswith(".")
         ]
+
+    def named(self, name):
+        for account in self.all():
+            if account.name == name:
+                return account
+        raise ValueError("Unknown account.")
 
     def matching(self, snapshot):
         matches = [account for account in self.all() if account.matches(snapshot)]
@@ -198,6 +212,16 @@ class Codex:
     def executable(self):
         return self.platform.codex_executable()
 
+    def run(self, directory):
+        env = {**os.environ, "CODEX_HOME": str(directory)}
+        for key in ("CODEX_API_KEY", "OPENAI_API_KEY", "CODEX_SESSION_ID", "CODEX_THREAD_ID"):
+            env.pop(key, None)
+        result = subprocess.run(
+            [self.executable(), "--no-daemon", "-c", "cli_auth_credentials_store=file"],
+            env=env,
+        )
+        return result.returncode if result.returncode >= 0 else 128 - result.returncode
+
     def restart(self, executable):
         self.platform.restart_codex(executable, self.home)
 
@@ -232,6 +256,21 @@ class Cam:
             account = self.accounts.add(name, snapshot)
             print(f"Added {account.name}.")
 
+    def run(self, name):
+        # Reserve only this account while the interactive child owns the terminal.
+        with ExitStack() as session:
+            with self.platform.locked(self.lock):
+                account = self.accounts.named(name)
+                snapshot = account.snapshot()
+                if self.accounts.matching(snapshot) != account:
+                    raise ValueError("Account identity mismatch.")
+                session.enter_context(account.in_use(self.platform))
+                directory = account.directory
+                if (self.codex.home / "auth.json").exists():
+                    if snapshot.account_id == self.codex.snapshot().account_id:
+                        directory = self.codex.home
+            return self.codex.run(directory)
+
     def switch(self):
         with self.platform.locked(self.lock):
             accounts = self.accounts.all()
@@ -245,26 +284,33 @@ class Cam:
             for index, account in enumerate(accounts, start=1):
                 marker = "*" if account == active else " "
                 print(f"{marker} [{index}] {account.name}")
-            selected = self.select(accounts)
-            if selected is None or selected == active:
-                return
-            executable = self.codex.executable()
-            target = selected.snapshot()
-            # Preserve credentials refreshed by Codex before switching.
-            current = self.codex.snapshot()
-            active.save(current)
-            try:
-                self.codex.restore(target)
-            except OSError:
-                self.codex.restore(current)
-                raise
-            try:
-                self.codex.restart(executable)
-            except (OSError, subprocess.CalledProcessError):
-                raise RuntimeError(
-                    "Account files switched, but Codex daemon restart failed."
-                ) from None
-            print(f"Switched to {selected.name}.")
+        selected = self.select(accounts)
+        if selected is None or selected == active:
+            return
+        with self.platform.locked(self.lock):
+            for account in (active, selected):
+                self.accounts.named(account.name)
+            with active.in_use(self.platform), selected.in_use(self.platform):
+                self.activate(active, selected)
+
+    def activate(self, active, selected):
+        executable = self.codex.executable()
+        target = selected.snapshot()
+        # Preserve credentials refreshed by Codex before switching.
+        current = self.codex.snapshot()
+        active.save(current)
+        try:
+            self.codex.restore(target)
+        except OSError:
+            self.codex.restore(current)
+            raise
+        try:
+            self.codex.restart(executable)
+        except (OSError, subprocess.CalledProcessError):
+            raise RuntimeError(
+                "Account files switched, but Codex daemon restart failed."
+            ) from None
+        print(f"Switched to {selected.name}.")
 
     @staticmethod
     def select(accounts):
@@ -282,7 +328,10 @@ class Cam:
 
 def main():
     parser = argparse.ArgumentParser(prog="cam", description="Codex Account Manager")
-    parser.add_argument("command", choices=("list", "add", "switch"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("list", "add", "switch"):
+        commands.add_parser(command)
+    commands.add_parser("run", help="Start Codex without the shared daemon").add_argument("name")
     args = parser.parse_args()
     try:
         cam = Cam(codex_home(), Platform.current())
@@ -291,6 +340,8 @@ def main():
                 cam.list()
             case "add":
                 cam.add()
+            case "run":
+                return cam.run(args.name)
             case "switch":
                 cam.switch()
         return 0
