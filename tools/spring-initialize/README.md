@@ -1,26 +1,33 @@
 # Spring Initialize
 
-Bash 4 이상에서 다음 명령으로 Kotlin 프로젝트를 생성합니다. 생성 시 네트워크 연결은 필요하지 않습니다.
+Spring Initialize는 네트워크 연결 없이 Kotlin 기반 Spring 프로젝트를 만듭니다.
+Bash 4 이상에서 LyghtKit 저장소 루트를 기준으로 실행합니다.
+
+## 프로젝트 생성
+
+프로젝트 이름은 영문 소문자로 시작하고 영문 소문자와 숫자, 하이픈만 사용합니다.
+그룹은 점으로 구분한 소문자 패키지 이름입니다.
+출력 경로는 상위 디렉터리만 존재해야 합니다.
 
 ```bash
+# 단일 모듈의 프로젝트 이름과 그룹을 바꿉니다.
+# 출력 경로를 생략하면 현재 디렉터리 아래에 프로젝트 이름으로 폴더를 만듭니다.
 ./lyghtkit initialize single hello-app io.example
+```
+
+```bash
+# 여러 모듈을 만들 때는 프로젝트 이름과 그룹, 출력 경로를 바꿉니다.
+# ../orders에 presentation과 application, domain, infrastructure, batch, worker를 만듭니다.
 ./lyghtkit initialize multi order-service io.example ../orders
 ```
 
-첫 번째 명령은 현재 디렉터리에 `hello-app`을 만듭니다. 패키지는 `io.example.helloapp`이고 진입 클래스는 `HelloAppApplication`입니다.
-두 번째 명령은 `../orders`에 presentation, application, domain, infrastructure, batch, worker 모듈을 만듭니다.
-출력 경로의 상위 디렉터리가 있어야 합니다. 기존 디렉터리는 덮어쓰지 않습니다.
-
-프로젝트 이름에는 영문 소문자, 숫자와 하이픈을 씁니다. 첫 글자는 영문 소문자입니다.
-그룹은 점으로 구분한 소문자 패키지 이름입니다.
-공통 파일과 Wrapper는 `shared/gradle`에서 복사합니다. 생성 후에는 LyghtKit에 의존하지 않습니다.
-
-JDK 24를 준비하고 생성한 디렉터리에서 빌드합니다.
+## 빌드
 
 ```bash
+# JDK 24를 준비하고 생성한 프로젝트 디렉터리에서 실행합니다.
 ./gradlew spotlessApply
 ./gradlew test
 ./gradlew build
 ```
 
-문서화가 필요하면 [REST Docs](../../libraries/rest-docs/README.md)를 별도로 연결합니다.
+API 문서가 필요하면 [Declarative REST Docs](../../libraries/rest-docs/README.md)를 연결합니다.

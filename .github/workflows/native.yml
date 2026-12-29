@@ -40,7 +40,7 @@ jobs:
       - id: tools
         run: |
           node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
-          import { versions } from "./scripts/installers.mjs";
+          import { nativeVersions as versions } from "./scripts/installers.mjs";
           const tools = Object.keys(versions).filter(tool =>
             process.env.GITHUB_REF_TYPE !== "tag" ||
             process.env.GITHUB_REF_NAME === tool + "-v" + versions[tool]);

@@ -1,6 +1,7 @@
 package io.lyghtkit.workflow.space;
 
 import io.lyghtkit.workflow.domain.Change;
+import io.lyghtkit.workflow.infra.Progress;
 import io.lyghtkit.workflow.infra.Workspace;
 import java.nio.file.*;
 
@@ -37,6 +38,7 @@ public record OpenSpace(Workspace w) {
     String representative = null;
     String fork = null;
     if (parent == null || parent.stack() == null) {
+      Progress.step(w.config.target() + " 최신 커밋 조회");
       git.git("fetch", "origin", "refs/heads/" + w.config.target());
       String tip = git.git("rev-parse", "FETCH_HEAD");
       if (stack == null) start = tip;
@@ -51,6 +53,7 @@ public record OpenSpace(Workspace w) {
     }
     boolean created = false;
     try {
+      Progress.step(id + " 작업 공간 생성");
       git.git("worktree", "add", "-b", c.branch(), w.path(id).toString(), start);
       created = true;
       w.verify(c);

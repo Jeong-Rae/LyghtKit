@@ -1,25 +1,25 @@
-# ClickUp downstream 동기화
+# ClickUp 동기화
 
-ClickUp에 동기화할 `tasks/*.json` 파일은 [Task 카드 형식](task-graph/README.md)을 따릅니다.
+ClickUp 동기화 도구는 `tasks/*.json`의 [작업 카드](task-graph/README.md)를 ClickUp에 반영합니다.
+Node.js를 준비하고 저장소 루트에서 시작합니다.
 
-루트 `config/task-sync.config.json`에 downstream target별 설정을 저장합니다. 현재 지원하는 target은 ClickUp입니다.
+## 설정과 미리 보기
 
 ```sh
+# 이미 있는 파일은 복사를 건너뜁니다.
 mkdir -p config
-cp scripts/clickup/task-sync.config.example.json config/task-sync.config.json
-```
+cp -n scripts/clickup/task-sync.config.example.json config/task-sync.config.json
+cp -n config/.env.example config/.env.local
 
-`config/.env.example`을 `config/.env.local`로 복사하고 API token을 설정합니다.
-
-```sh
-cp config/.env.example config/.env.local
-```
-
-셸에 이미 `CLICKUP_TOKEN`이 설정되어 있으면 파일의 값보다 우선 사용합니다.
-
-```sh
+# config/task-sync.config.json에 ClickUp 대상을 지정합니다.
+# config/.env.local에 CLICKUP_TOKEN을 입력합니다. 셸에 설정한 값이 우선합니다.
+# 설정을 저장한 뒤 변경 예정 사항만 확인합니다.
 node scripts/clickup/sync-task-graph.mjs sync --dry
+```
+
+## ClickUp에 반영
+
+```sh
+# 동기화에 성공하면 ClickUp에서 결과를 확인할 URL만 출력합니다.
 node scripts/clickup/sync-task-graph.mjs sync
 ```
-
-`sync --dry`는 변경 예정 사항만 출력합니다. `sync`는 변경을 반영하고 성공하면 ClickUp 확인 URL만 출력합니다.

@@ -44,6 +44,10 @@ public record Change(
   }
 
   public String branch() {
+    return branchFor(id);
+  }
+
+  public static String branchFor(String id) {
     return FEATURE_BRANCH_PREFIX + id;
   }
 

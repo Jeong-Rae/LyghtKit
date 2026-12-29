@@ -20,11 +20,17 @@ install_cli() {
 }
 install_cli
 cli="$work/home/.local/bin/$TOOL"
-cmp "$cli" "$ASSETS/$TOOL-linux-x64"
+asset=$TOOL-linux-x64
+if [[ $TOOL == cam ]]; then asset=cam.py; fi
+cmp "$cli" "$ASSETS/$asset"
 test "$("$cli" --version)" = "$TOOL $VERSION"
 "$cli" --help > "$work/help"
 if CORRUPT=yes install_cli; then exit 1; fi
-cmp "$cli" "$ASSETS/$TOOL-linux-x64"
+cmp "$cli" "$ASSETS/$asset"
+if [[ $TOOL == cam ]]; then
+    test "$(CODEX_HOME="$work/accounts" "$cli" list)" = "No accounts registered."
+    exit 0
+fi
 if [[ $TOOL == cdx ]]; then
     grep -F 'cdx switch' "$work/help"
     mkdir "$work/accounts"

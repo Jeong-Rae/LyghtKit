@@ -22,9 +22,10 @@ record Actor(String name, Path executable, Path directory) {
     return invoke(true, command, options);
   }
 
-  void denied(String expected, String command, String... options) throws Exception {
+  String denied(String expected, String command, String... options) throws Exception {
     String error = invoke(false, command, options);
     assertTrue(error.contains(expected), () -> name + " " + command + " " + error);
+    return error;
   }
 
   private String invoke(boolean success, String command, String... options) throws Exception {
