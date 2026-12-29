@@ -79,7 +79,13 @@ class FinishTest extends RepositoryTest {
     prepare(false);
     var blocker = Files.createFile(state.resolve("block-verification"));
 
-    maintainer.at(at).denied("종료 코드 7", "change finish");
+    var log = maintainer.at(at).denied("종료 코드 7", "change finish");
+    assertTrue(log.contains("[진행] PR #101 CI 결과 확인"));
+    assertTrue(log.contains("[진행] PR #101 스쿼시 병합"));
+    assertTrue(log.contains("[시작] 종료 검증 ./verify 'argument with spaces'"));
+    assertFalse(log.contains("git rev-parse"));
+    assertFalse(log.contains("gh pr"));
+    assertFalse(log.contains("\033["));
     assertEquals(squash, main.git("rev-parse", "main"));
     assertTrue(Files.isDirectory(at));
     assertTrue(main.git("ls-remote", "origin", "refs/heads/feature/A").startsWith(head));

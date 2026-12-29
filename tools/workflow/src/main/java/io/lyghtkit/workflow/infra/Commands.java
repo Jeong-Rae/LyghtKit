@@ -11,35 +11,56 @@ public record Commands(Path cwd, Path index) {
     this(cwd, null);
   }
 
-  public record Result(int status, String output) {}
+  public record Result(int status, String output, String command) {
+    public IOException failure(String reason) {
+      return new IOException(reason + " (종료 코드 " + status + ")\n  " + command);
+    }
+  }
 
   public Result run(String... args) throws Exception {
     return execute(false, args);
   }
 
   public void verify(List<String> command) throws Exception {
-    String label = "종료 검증 " + command + " (" + cwd + ")";
-    Result result;
-    try {
-      result = execute(true, command.toArray(String[]::new));
-    } catch (IOException error) {
-      throw new IOException(label + ": " + error.getMessage(), error);
+    var args = command.toArray(String[]::new);
+    Progress.command(
+        "종료 검증 " + display(args),
+        () -> {
+          var result = execute(true, args);
+          if (result.status() != 0) throw result.failure("종료 검증 실패 (" + cwd + ")");
+          return result;
+        });
+  }
+
+  private static Result result(int status, String output, String[] args) {
+    return new Result(status, output, status == 0 ? "" : display(args));
+  }
+
+  private static String display(String[] args) {
+    var line = new StringJoiner(" ");
+    boolean hide = false;
+    for (String arg : args) {
+      String value = hide ? "***" : arg;
+      if (args[0].equals("gh") && arg.startsWith("body=")) value = "body=***";
+      hide =
+          args[0].equals("gh")
+              && (arg.equals("--body") || arg.equals("--title") || arg.equals("--subject"));
+      value = value.replace("\n", "\\n").replace("\r", "\\r").replace("\033", "\\e");
+      line.add(
+          value.matches("[a-zA-Z0-9_./@%+=:,-]+")
+              ? value
+              : "'" + value.replace("'", "'\\''") + "'");
     }
-    if (result.status() != 0) throw new IOException(label + " 종료 코드 " + result.status());
+    return line.toString();
   }
 
   private Result execute(boolean stream, String... args) throws Exception {
-    String operation = args.length > 1 ? args[1] : "";
-    String stage =
-        switch (args[0]) {
-          case "gh" -> operation.equals("pr") && args.length > 2 ? "gh pr " + args[2] : "gh api";
-          case "git" -> "git " + operation;
-          default -> stream ? "종료 검증 " + args[0] : "외부 명령";
-        };
-    return Progress.track(
-        stage,
-        progress -> launch(progress, stream, args),
-        result -> result.status() == 0 ? "완료" : "종료 코드 " + result.status());
+    try {
+      return Progress.track(progress -> launch(progress, stream, args));
+    } catch (IOException error) {
+      throw new IOException(
+          "명령 실행 실패 (" + cwd + ") " + error.getMessage() + "\n  " + display(args), error);
+    }
   }
 
   private Result launch(Progress progress, boolean stream, String[] args) throws Exception {
@@ -52,7 +73,7 @@ public record Commands(Path cwd, Path index) {
       p.getOutputStream().close();
       if (stream) {
         progress.copyOutput(p.getInputStream());
-        return new Result(p.waitFor(), "");
+        return result(p.waitFor(), "", args);
       }
       var diagnostics =
           new FutureTask<Void>(
@@ -65,7 +86,7 @@ public record Commands(Path cwd, Path index) {
           new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).stripTrailing();
       int status = p.waitFor();
       diagnostics.get();
-      return new Result(status, out);
+      return result(status, out, args);
     } finally {
       if (p.isAlive()) p.destroy();
     }
@@ -73,7 +94,7 @@ public record Commands(Path cwd, Path index) {
 
   public String exec(String... args) throws Exception {
     var r = run(args);
-    if (r.status() != 0) throw new IOException(args[0] + " " + args[1] + " 실패 " + r.output());
+    if (r.status() != 0) throw r.failure("명령 실패");
     return r.output();
   }
 

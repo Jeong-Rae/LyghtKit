@@ -9,6 +9,7 @@ public record FinishChange(Workspace w) {
   public String execute(String selector) throws Exception {
     var github = Github.select(w, selector);
     var change = github.change();
+    Progress.step(change.id() + " 작업 공간과 게시 상태 확인");
     var main = verifyFinishWorkspace(change);
 
     var pr = github.changePullRequest();
@@ -23,8 +24,10 @@ public record FinishChange(Workspace w) {
 
     var command = WorkflowConfig.finishCommand(w.root);
     var merged = pr.merged() ? pr : github.squashMerge(pr);
+    Progress.step(w.config.target() + " 브랜치 동기화");
     var squash = synchronizeTarget(main, merged);
     main.verify(command);
+    Progress.step(change.id() + " 브랜치와 작업 공간 정리");
     cleanUp(main, change, merged, localHead, squash);
     return change.id() + " " + squash;
   }
@@ -52,7 +55,7 @@ public record FinishChange(Workspace w) {
     var localRef = "refs/heads/" + change.branch();
     var local = main.run("git", "rev-parse", "--verify", "--quiet", localRef);
     if (local.status() == 1) return null;
-    if (local.status() != 0) throw new IOException("로컬 브랜치를 확인할 수 없습니다");
+    if (local.status() != 0) throw local.failure("로컬 브랜치를 확인할 수 없습니다");
 
     var localHead = local.output();
     verifyHead(main, change, pr, localHead);
@@ -100,7 +103,7 @@ public record FinishChange(Workspace w) {
         throw new IOException("작업 브랜치가 변경되었습니다");
       var result = main.run("git", "worktree", "remove", path.toString());
       if (result.status() != 0 && Files.exists(path.resolve(".git"), LinkOption.NOFOLLOW_LINKS))
-        throw new IOException("작업 트리 삭제 실패 " + path);
+        throw result.failure("작업 트리 삭제 실패 " + path);
     }
     if (Files.exists(path, LinkOption.NOFOLLOW_LINKS))
       new RemainingFiles(w, path).remove(localHead);

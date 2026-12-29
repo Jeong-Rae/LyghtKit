@@ -45,7 +45,14 @@ public final class Main {
     try (var channel =
             FileChannel.open(
                 w.dir.resolve("lock"), StandardOpenOption.WRITE, StandardOpenOption.CREATE);
-        var lock = Progress.track("작업 공간 잠금 대기", progress -> channel.lock(), ignored -> "완료")) {
+        var lock =
+            Progress.track(
+                progress -> {
+                  var acquired = channel.tryLock();
+                  if (acquired != null) return acquired;
+                  Progress.step("작업 공간 잠금 대기");
+                  return channel.lock();
+                })) {
       if (args.commandSpec().qualifiedName().startsWith("workflow review ")) {
         String id = args.matchedPositionalValue(0, null);
         if (id != null) {
@@ -59,7 +66,7 @@ public final class Main {
 
   static CommandSpec commands() {
     var root = group("workflow");
-    root.version("workflow 0.2.1")
+    root.version("workflow 0.2.2")
         .addOption(
             OptionSpec.builder("-V", "--version").versionHelp(true).description("버전 표시").build());
     var space = group("space");
