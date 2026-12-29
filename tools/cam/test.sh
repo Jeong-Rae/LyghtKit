@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-exec node --test ./*.test.ts
+exec python3 -B -m unittest discover -v
