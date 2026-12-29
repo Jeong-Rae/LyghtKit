@@ -328,6 +328,7 @@ class Cam:
 
 def main():
     parser = argparse.ArgumentParser(prog="cam", description="Codex Account Manager")
+    parser.add_argument("--version", action="version", version="cam 0.1.0")
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("list", "add", "switch"):
         commands.add_parser(command)

@@ -7,12 +7,22 @@ function Invoke-RestMethod($url) { Get-Content (Join-Path $env:CLI_ASSETS (Split
 function Invoke-WebRequest($url, $OutFile) { Copy-Item (Join-Path $env:CLI_ASSETS (Split-Path $url -Leaf)) $OutFile }
 '@
 & { $mocks; node scripts/render-installer.mjs $Tool pwsh } | pwsh -NoProfile
+if ($LASTEXITCODE) { throw 'Installation failed' }
 $exe = Join-Path $HOME ".local/bin/$Tool.exe"
-if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$Assets/$Tool-windows-x64.exe").Hash) { throw 'Binary mismatch' }
+if ($Tool -eq 'cam') {
+    $exe = Join-Path $HOME '.local/bin/cam.cmd'
+    $script = Join-Path $HOME '.local/bin/cam.py'
+    if ((Get-FileHash $script).Hash -ne (Get-FileHash "$Assets/cam.py").Hash) { throw 'Script mismatch' }
+    $env:CODEX_HOME = Join-Path $env:RUNNER_TEMP 'cam test'
+    if ((& $exe list) -ne 'No accounts registered.') { throw 'cam list failed' }
+} else {
+    if ((Get-FileHash $exe).Hash -ne (Get-FileHash "$Assets/$Tool-windows-x64.exe").Hash) { throw 'Binary mismatch' }
+}
 $env:TOOL = $Tool
 $expected = node --input-type=module -e 'import {versions} from "./scripts/installers.mjs"; console.log(versions[process.env.TOOL])'
 if ((& $exe --version) -ne "$Tool $expected") { throw 'Incorrect version' }
 $usage = & $exe --help | Out-String
+if ($Tool -eq 'cam') { return }
 if ($Tool -eq 'cdx') {
     if ($usage -notmatch 'cdx switch') { throw $usage }
     return

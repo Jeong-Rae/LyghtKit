@@ -62,6 +62,27 @@ curl.exe -fsSL https://tool.jeongrae.me/cdx/pwsh | pwsh
 [Workflow](tools/workflow/README.md)는 Git과 GitHub CLI를 사용합니다.
 [cdx](tools/cdx/README.md)로 계정을 전환하려면 Codex CLI가 필요합니다.
 
+## cam 설치
+
+첫 릴리스와 설치기 배포가 끝나면 다음 명령으로 [cam](tools/cam/README.md)을 설치할 수 있습니다.
+Python 3.11 이상과 Codex CLI가 필요합니다.
+
+Linux에서 실행합니다.
+
+```sh
+curl -fsSL https://tool.jeongrae.me/cam/ | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Windows에서는 PowerShell 7에서 실행하고 새 터미널을 엽니다.
+
+```powershell
+curl.exe -fsSL https://tool.jeongrae.me/cam/pwsh | pwsh
+```
+
+`cam --version`으로 설치를 확인합니다. `cam add`로 현재 계정을 등록한 뒤
+`cam run <이름>`으로 공유 데몬 없이 실행합니다.
+
 ## 변경 게시
 
 작업 브랜치에서 변경을 먼저 커밋합니다. 아래 명령 중 하나를 실행합니다.
@@ -93,6 +114,16 @@ curl.exe -fsSL https://tool.jeongrae.me/cdx/pwsh | pwsh
 도구 버전과 `scripts/installers.mjs`의 버전을 맞춥니다. `guidebook-v*`, `workflow-v*`, `cdx-v*` 태그를 푸시하면
 GitHub Actions가 해당 도구의 Linux와 Windows 실행 파일을 검증하고 SHA-256 체크섬과 함께 초안 릴리스에 첨부합니다.
 본문은 도구 디렉터리의 `RELEASE.md`를 사용합니다.
+
+## cam 릴리스
+
+`tools/cam/cam.py`와 `scripts/installers.mjs`의 버전을 맞춥니다.
+병합된 커밋에 `cam-v<버전>` 태그를 붙여 푸시합니다. 첫 태그는 `cam-v0.1.0`입니다.
+[cam 워크플로](.github/workflows/cam.yml)는 태그와 버전이 일치하면 Linux와 Windows에서
+같은 스크립트의 설치를 검증합니다. 두 환경에서 모두 통과하면 `cam.py`와
+`cam.py.sha256`을 초안 릴리스에 첨부합니다. 본문은 [릴리스 문서](tools/cam/RELEASE.md)를 사용합니다.
+
+## 설치기 배포
 
 릴리스를 공개한 뒤 루트에서 `npx wrangler deploy`로 설치기를 배포합니다.
 `tool.jeongrae.me/<도구>/`와 `/sh`는 셸 설치기를, `/pwsh`는 PowerShell 설치기를 제공합니다.
