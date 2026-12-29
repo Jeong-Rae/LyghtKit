@@ -7,10 +7,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.readText
 
-internal fun withRecallProject(scenario: (Path) -> Unit) {
+internal fun <T> withRecallProject(scenario: (Path) -> T): T {
   val project = Files.createTempDirectory("guidebook-recall-")
   try {
-    scenario(project)
+    return scenario(project)
   } finally {
     Files.list(project).use { files -> files.forEach(Files::delete) }
     Files.delete(project)

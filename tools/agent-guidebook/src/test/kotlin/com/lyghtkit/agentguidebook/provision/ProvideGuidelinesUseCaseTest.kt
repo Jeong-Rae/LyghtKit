@@ -119,6 +119,23 @@ class ProvideGuidelinesUseCaseTest :
               provisionValues(initialHistory)
         }
 
+        scenario("이력 조회에 실패하면 원래 예외를 전달하고 기존 이력을 보존합니다.") {
+          val failure = IllegalArgumentException("Provision 이력을 읽을 수 없습니다.")
+          val history = listOf(provision("session-a", "older-rule"))
+          val fixture =
+              fixture(
+                  initialHistory = history,
+                  readFailure = failure,
+                  requireSearchInsideTransaction = true,
+              )
+
+          val thrown =
+              shouldThrow<IllegalArgumentException> { fixture.useCase(request("session-a")) }
+
+          thrown shouldBe failure
+          provisionValues(fixture.store.allProvisions()) shouldBe provisionValues(history)
+        }
+
         scenario("검색 오류는 원래 예외 객체와 기존 이력을 보존합니다.") {
           val failure = GuidelineLoadException("지침 파일을 읽을 수 없습니다.")
           val initialHistory = listOf(provision("session-a", "older-rule"))
@@ -310,11 +327,14 @@ private class UseCaseMemoryRepository(
     private val store: UseCaseProvisionStore,
     private val failOnGuidelineId: GuidelineId? = null,
     private val saveFailure: RuntimeException? = null,
+    private val readFailure: RuntimeException? = null,
 ) : Repository {
   override fun recordIfNew(sessionId: SessionId, source: SourceFile): Boolean = true
 
-  override fun provisions(sessionId: SessionId): List<Provision> =
-      store.activeProvisions().filter { provision -> provision.sessionId == sessionId }
+  override fun provisions(sessionId: SessionId): List<Provision> {
+    readFailure?.let { throw it }
+    return store.activeProvisions().filter { provision -> provision.sessionId == sessionId }
+  }
 
   override fun record(provisions: Collection<Provision>) {
     provisions.forEach { provision ->
@@ -336,6 +356,7 @@ private fun fixture(
     searchFailure: RuntimeException? = null,
     failOnGuidelineId: GuidelineId? = null,
     saveFailure: RuntimeException? = null,
+    readFailure: RuntimeException? = null,
     commitFailure: RuntimeException? = null,
     requireSearchInsideTransaction: Boolean = false,
 ): ProvisionFixture {
@@ -351,7 +372,7 @@ private fun fixture(
                 {}
               },
       )
-  val repository = UseCaseMemoryRepository(store, failOnGuidelineId, saveFailure)
+  val repository = UseCaseMemoryRepository(store, failOnGuidelineId, saveFailure, readFailure)
   val matches = GUIDELINES.map { guideline -> MatchedGuideline(guideline.id, guideline.content) }
   val useCase =
       ProvideGuidelinesUseCase(

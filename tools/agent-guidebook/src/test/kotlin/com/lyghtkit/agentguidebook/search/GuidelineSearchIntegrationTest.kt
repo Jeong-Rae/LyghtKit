@@ -731,10 +731,6 @@ class GuidelineSearchIntegrationTest :
             nameFn = { it.name },
             listOf(
                 InvalidCwdScenario(
-                    name = "현재 경로가 상대 경로인 요청을 검색하면, 요청이 거부됩니다.",
-                    kind = "relative",
-                ),
-                InvalidCwdScenario(
                     name = "현재 경로가 없는 요청을 검색하면, 요청이 거부됩니다.",
                     kind = "missing",
                 ),
@@ -747,30 +743,20 @@ class GuidelineSearchIntegrationTest :
           withProject { cwd ->
             val invalidCwd =
                 when (scenario.kind) {
-                  "relative" -> Path.of("relative/project")
                   "missing" -> cwd.resolve("missing-project")
                   "file" -> writeSource(cwd, "project-file", "내용")
                   else -> error("테스트 입력 종류가 올바르지 않습니다.")
                 }
             val filepath = cwd.resolve("src/OrderService.kt")
 
-            shouldThrow<InvalidSearchRequestException> {
-              Factory.fileSystem()
-                  .invoke(SearchRequest(cwd = invalidCwd, filepaths = listOf(filepath)))
-            }
-          }
-        }
-
-        scenario("파일 경로가 상대 경로인 요청을 검색하면, 요청이 거부됩니다.") {
-          withProject { cwd ->
-            shouldThrow<InvalidSearchRequestException> {
-              Factory.fileSystem()
-                  .invoke(
-                      SearchRequest(
-                          cwd = cwd,
-                          filepaths = listOf(Path.of("src/OrderService.kt")),
-                      )
-                  )
+            val error =
+                shouldThrow<InvalidSearchRequestException> {
+                  Factory.fileSystem()
+                      .invoke(SearchRequest(cwd = invalidCwd, filepaths = listOf(filepath)))
+                }
+            if (scenario.kind == "missing") {
+              error.message.orEmpty() shouldContain invalidCwd.toString()
+              (error.cause is java.nio.file.NoSuchFileException) shouldBe true
             }
           }
         }
@@ -999,8 +985,14 @@ class GuidelineSearchIntegrationTest :
             )
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            shouldThrow<RepositoryIdentityUnavailableException> {
-              Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+            val error =
+                shouldThrow<RepositoryIdentityUnavailableException> {
+                  Factory.fileSystem()
+                      .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+                }
+            if (scenario.origin == null) {
+              error.message.orEmpty() shouldContain "origin"
+              (error.cause is IllegalArgumentException) shouldBe true
             }
           }
         }

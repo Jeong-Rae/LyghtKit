@@ -973,6 +973,7 @@ private fun startProbe(
   val command =
       listOf(
           javaExecutable,
+          "-XX:TieredStopAtLevel=1",
           "-Duser.home=$userHome",
           "-cp",
           runtimeClasspath,

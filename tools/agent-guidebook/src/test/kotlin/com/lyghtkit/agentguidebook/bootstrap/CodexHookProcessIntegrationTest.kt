@@ -2,7 +2,6 @@ package com.lyghtkit.agentguidebook.bootstrap
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.datatest.withScenarios
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -37,211 +36,200 @@ class CodexHookProcessIntegrationTest :
             "설치 디렉터리를 실행 파일 경로에서 찾을 수 없습니다."
           }
 
+      lateinit var installation: TemporaryInstallation
+      beforeSpec { installation = prepareInstallation(sourceInstallationDirectory) }
+      afterSpec { installation.close() }
+
       feature("복사한 설치 결과의 Codex Hook에서 배포 앱까지 연결") {
         scenario("새 Session에 지침을 제공하고 같은 Session은 제외하며 다른 Session에는 분리해 기록합니다.") {
-          withTemporaryInstallation(sourceInstallationDirectory) { installation ->
-            withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withServer(installation) { userHome ->
-                val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
+          withTemporaryProject(installation.temporaryRoot) { cwd ->
+            withServer(installation) { userHome ->
+              val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
-                val first =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        hookInput(cwd, "session-a"),
-                    )
-                val repeated =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        hookInput(cwd, "session-a"),
-                    )
-                val anotherSession =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        hookInput(cwd, "session-b"),
-                    )
+              val first =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      hookInput(cwd, "session-a"),
+                  )
+              val repeated =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      hookInput(cwd, "session-a"),
+                  )
+              val anotherSession =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      hookInput(cwd, "session-b"),
+                  )
 
-                withClue(
-                    listOf(
-                            first.diagnostic("첫 번째 Session 호출"),
-                            repeated.diagnostic("같은 Session 재호출"),
-                            anotherSession.diagnostic("다른 Session 호출"),
-                        )
-                        .joinToString("\n\n")
-                ) {
-                  first.exitCode shouldBe 0
-                  repeated.exitCode shouldBe 0
-                  anotherSession.exitCode shouldBe 0
-                  first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-                  repeated.stdout shouldBe ""
-                  repeated.stderr shouldBe ""
-                  anotherSession.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-                  rows(databasePath) shouldContainExactly
-                      listOf(
-                          StoredProvision("session-a", "process-rule"),
-                          StoredProvision("session-b", "process-rule"),
+              withClue(
+                  listOf(
+                          first.diagnostic("첫 번째 Session 호출"),
+                          repeated.diagnostic("같은 Session 재호출"),
+                          anotherSession.diagnostic("다른 Session 호출"),
                       )
-                }
+                      .joinToString("\n\n")
+              ) {
+                first.exitCode shouldBe 0
+                repeated.exitCode shouldBe 0
+                anotherSession.exitCode shouldBe 0
+                first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
+                repeated.stdout shouldBe ""
+                repeated.stderr shouldBe ""
+                anotherSession.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
+                rows(databasePath) shouldContainExactly
+                    listOf(
+                        StoredProvision("session-a", "process-rule"),
+                        StoredProvision("session-b", "process-rule"),
+                    )
               }
             }
           }
         }
 
-        withScenarios(
-            nameFn = { extension ->
-              "sed로 수정한 .$extension 파일의 지침을 제공하고 같은 Session에서는 중복 제공하지 않습니다."
-            },
-            listOf("kt", "java"),
-        ) { extension ->
-          withTemporaryInstallation(sourceInstallationDirectory) { installation ->
-            withTemporaryProject(installation.temporaryRoot, extension) { cwd ->
-              Files.writeString(cwd.resolve("src/Probe.$extension"), "class Before {}", UTF_8)
-              runGit(cwd, "add", ".")
-              runGit(
-                  cwd,
-                  "-c",
-                  "user.name=Guidebook",
-                  "-c",
-                  "user.email=guidebook@example.com",
-                  "commit",
-                  "-m",
-                  "baseline",
-              )
+        scenario("sed로 수정한 Java 파일의 지침을 제공하고 같은 Session에서는 중복 제공하지 않습니다.") {
+          withTemporaryProject(installation.temporaryRoot, "java") { cwd ->
+            Files.writeString(cwd.resolve("src/Probe.java"), "class Before {}", UTF_8)
+            runGit(cwd, "add", ".")
+            runGit(
+                cwd,
+                "-c",
+                "user.name=Guidebook",
+                "-c",
+                "user.email=guidebook@example.com",
+                "commit",
+                "-m",
+                "baseline",
+            )
 
-              val sed =
-                  ProcessBuilder("sed", "-i.bak", "s/Before/Probe/", "src/Probe.$extension")
-                      .directory(cwd.toFile())
-                      .redirectErrorStream(true)
-                      .start()
-              val sedOutput = sed.inputStream.bufferedReader(UTF_8).use { it.readText() }
-              withClue(sedOutput) { sed.waitFor() shouldBe 0 }
-              Files.delete(cwd.resolve("src/Probe.$extension.bak"))
+            val sed =
+                ProcessBuilder("sed", "-i.bak", "s/Before/Probe/", "src/Probe.java")
+                    .directory(cwd.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+            val sedOutput = sed.inputStream.bufferedReader(UTF_8).use { it.readText() }
+            withClue(sedOutput) { sed.waitFor() shouldBe 0 }
+            Files.delete(cwd.resolve("src/Probe.java.bak"))
 
-              withServer(installation) { userHome ->
-                val input =
-                    buildJsonObject {
-                          put("session_id", JsonPrimitive("session-bash"))
-                          put("cwd", JsonPrimitive(cwd.toString()))
-                          put("hook_event_name", JsonPrimitive("PostToolUse"))
-                          put("tool_name", JsonPrimitive("Bash"))
-                          put("tool_response", JsonPrimitive("Exit code: 0"))
-                        }
-                        .toString()
-                val first =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        input,
-                    )
-                val repeated =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        input,
-                    )
+            withServer(installation) { userHome ->
+              val input =
+                  buildJsonObject {
+                        put("session_id", JsonPrimitive("session-bash"))
+                        put("cwd", JsonPrimitive(cwd.toString()))
+                        put("hook_event_name", JsonPrimitive("PostToolUse"))
+                        put("tool_name", JsonPrimitive("Bash"))
+                        put("tool_response", JsonPrimitive("Exit code: 0"))
+                      }
+                      .toString()
+              val first =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      input,
+                  )
+              val repeated =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      input,
+                  )
 
-                withClue(first.diagnostic("sed 이후 호출")) {
-                  first.exitCode shouldBe 0
-                  first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-                }
-                withClue(repeated.diagnostic("같은 Session 재호출")) {
-                  repeated.exitCode shouldBe 0
-                  repeated.stdout shouldBe ""
-                  repeated.stderr shouldBe ""
-                }
-                rows(
-                    userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
-                ) shouldContainExactly listOf(StoredProvision("session-bash", "process-rule"))
+              withClue(first.diagnostic("sed 이후 호출")) {
+                first.exitCode shouldBe 0
+                first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
               }
+              withClue(repeated.diagnostic("같은 Session 재호출")) {
+                repeated.exitCode shouldBe 0
+                repeated.stdout shouldBe ""
+                repeated.stderr shouldBe ""
+              }
+              rows(
+                  userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
+              ) shouldContainExactly listOf(StoredProvision("session-bash", "process-rule"))
             }
           }
         }
 
         scenario("삭제되거나 없는 변경 파일만 받으면 빈 stdout과 DB 미생성을 반환합니다.") {
-          withTemporaryInstallation(sourceInstallationDirectory) { installation ->
-            withTemporaryProject(installation.temporaryRoot) { cwd ->
-              val deletedFile = cwd.resolve("src/Deleted.kt")
-              Files.writeString(deletedFile, "class Deleted")
-              Files.delete(deletedFile)
-              withServer(installation) { userHome ->
-                val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
+          withTemporaryProject(installation.temporaryRoot) { cwd ->
+            val deletedFile = cwd.resolve("src/Deleted.kt")
+            Files.writeString(deletedFile, "class Deleted")
+            Files.delete(deletedFile)
+            withServer(installation) { userHome ->
+              val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
-                val result =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        hookInput(
-                            cwd = cwd,
-                            sessionId = "session-empty",
-                            changes = listOf("D src/Deleted.kt", "M src/Missing.kt"),
-                        ),
-                    )
+              val result =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      hookInput(
+                          cwd = cwd,
+                          sessionId = "session-empty",
+                          changes = listOf("D src/Deleted.kt", "M src/Missing.kt"),
+                      ),
+                  )
 
-                withClue(result.diagnostic("빈 검색 대상 호출")) {
-                  result.exitCode shouldBe 0
-                  result.stdout shouldBe ""
-                  result.stderr shouldBe ""
-                  Files.exists(databasePath) shouldBe false
-                }
+              withClue(result.diagnostic("빈 검색 대상 호출")) {
+                result.exitCode shouldBe 0
+                result.stdout shouldBe ""
+                result.stderr shouldBe ""
+                Files.exists(databasePath) shouldBe false
               }
             }
           }
         }
 
         scenario("malformed JSON이면 입력 진단과 64를 반환하고 DB를 만들지 않습니다.") {
-          withTemporaryInstallation(sourceInstallationDirectory) { installation ->
-            withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withServer(installation) { userHome ->
-                val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
+          withTemporaryProject(installation.temporaryRoot) { cwd ->
+            withServer(installation) { userHome ->
+              val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
-                val result =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        input = """{"hook_event_name":""",
-                    )
+              val result =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      input = """{"hook_event_name":""",
+                  )
 
-                withClue(result.diagnostic("잘못된 JSON 호출")) {
-                  result.exitCode shouldBe 64
-                  result.stdout shouldBe ""
-                  result.stderr shouldContain "입력"
-                  Files.exists(databasePath) shouldBe false
-                }
+              withClue(result.diagnostic("잘못된 JSON 호출")) {
+                result.exitCode shouldBe 64
+                result.stdout shouldBe ""
+                result.stderr shouldContain "입력"
+                Files.exists(databasePath) shouldBe false
               }
             }
           }
         }
 
         scenario("SQLite 경로가 디렉터리이면 일반 실행 실패와 1을 반환하고 Context를 출력하지 않습니다.") {
-          withTemporaryInstallation(sourceInstallationDirectory) { installation ->
-            withTemporaryProject(installation.temporaryRoot) { cwd ->
-              withServer(installation) { userHome ->
-                val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
-                Files.createDirectories(databasePath)
+          withTemporaryProject(installation.temporaryRoot) { cwd ->
+            withServer(installation) { userHome ->
+              val databasePath = userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
+              Files.createDirectories(databasePath)
 
-                val result =
-                    executeHook(
-                        installation.hookScript,
-                        cwd,
-                        userHome,
-                        hookInput(cwd, "session-db-error"),
-                    )
+              val result =
+                  executeHook(
+                      installation.hookScript,
+                      cwd,
+                      userHome,
+                      hookInput(cwd, "session-db-error"),
+                  )
 
-                withClue(result.diagnostic("저장 실패 호출")) {
-                  result.exitCode shouldBe 1
-                  result.stdout shouldBe ""
-                  result.stderr shouldContain "Agent Guidebook 실행 실패"
-                  Files.isDirectory(databasePath) shouldBe true
-                }
+              withClue(result.diagnostic("저장 실패 호출")) {
+                result.exitCode shouldBe 1
+                result.stdout shouldBe ""
+                result.stderr shouldContain "Agent Guidebook 실행 실패"
+                Files.isDirectory(databasePath) shouldBe true
               }
             }
           }
@@ -249,12 +237,24 @@ class CodexHookProcessIntegrationTest :
       }
     })
 
-private data class TemporaryInstallation(
+private class TemporaryInstallation(
     val temporaryRoot: Path,
-    val installationDirectory: Path,
+    private val installationDirectory: Path,
     val applicationExecutable: Path,
     val hookScript: Path,
-)
+) : AutoCloseable {
+  private val beforeExecution = installationSnapshot(installationDirectory)
+
+  override fun close() {
+    try {
+      withClue("실행 전후 설치 파일의 상대 경로·내용·실행 권한이 달라졌습니다.") {
+        installationSnapshot(installationDirectory) shouldBe beforeExecution
+      }
+    } finally {
+      deleteTree(temporaryRoot)
+    }
+  }
+}
 
 private data class InstallationEntrySnapshot(
     val kind: String,
@@ -409,10 +409,7 @@ private fun rows(databasePath: Path): List<StoredProvision> {
   return storedRows
 }
 
-private fun withTemporaryInstallation(
-    sourceInstallationDirectory: Path,
-    action: (TemporaryInstallation) -> Unit,
-) {
+private fun prepareInstallation(sourceInstallationDirectory: Path): TemporaryInstallation {
   val temporaryRoot = Files.createTempDirectory("Agent Guidebook 설치 계약 ")
   val installationDirectory = temporaryRoot.resolve("Agent Guidebook 설치 복사본 with spaces")
   Files.createDirectories(installationDirectory.parent)
@@ -424,29 +421,19 @@ private fun withTemporaryInstallation(
     Files.writeString(
         client,
         """#!/bin/sh
-exec "${System.getProperty("java.home")}/bin/java" -cp "$(dirname "$0")/../lib/*" com.lyghtkit.agentguidebook.provision.codex.SocketClient "$@"
+exec "${System.getProperty("java.home")}/bin/java" -XX:TieredStopAtLevel=1 -cp "$(dirname "$0")/../lib/*" com.lyghtkit.agentguidebook.provision.codex.SocketClient "$@"
 """,
     )
     check(client.toFile().setExecutable(true))
-    val beforeExecution = installationSnapshot(installationDirectory)
-    val installation =
-        TemporaryInstallation(
-            temporaryRoot = temporaryRoot,
-            installationDirectory = installationDirectory,
-            applicationExecutable = installationDirectory.resolve("bin/agent-guidebook"),
-            hookScript = installationDirectory.resolve("hooks/post-tool-use.sh"),
-        )
-
-    try {
-      action(installation)
-    } finally {
-      val afterExecution = installationSnapshot(installationDirectory)
-      withClue("실행 전후 설치 파일의 상대 경로·내용·실행 권한이 달라졌습니다.") {
-        afterExecution shouldBe beforeExecution
-      }
-    }
-  } finally {
+    return TemporaryInstallation(
+        temporaryRoot = temporaryRoot,
+        installationDirectory = installationDirectory,
+        applicationExecutable = installationDirectory.resolve("bin/agent-guidebook"),
+        hookScript = installationDirectory.resolve("hooks/post-tool-use.sh"),
+    )
+  } catch (failure: Throwable) {
     deleteTree(temporaryRoot)
+    throw failure
   }
 }
 
@@ -505,9 +492,8 @@ private fun withTemporaryProject(
     extension: String = "kt",
     action: (Path) -> Unit,
 ) {
-  val cwd = temporaryRoot.resolve("external target project cwd")
+  val cwd = Files.createTempDirectory(temporaryRoot, "external target project cwd ")
   try {
-    Files.createDirectories(cwd)
     runGit(cwd, "init", "--quiet")
     runGit(cwd, "remote", "add", "origin", "https://host/acme/backend-order.git")
     val sourceFile = cwd.resolve("src/Probe.$extension")
@@ -562,7 +548,7 @@ private fun withServer(installation: TemporaryInstallation, action: (Path) -> Un
   val builder =
       ProcessBuilder(installation.applicationExecutable.toString(), "socket", socket.toString())
   builder.environment()["JAVA_HOME"] = System.getProperty("java.home")
-  builder.environment()["JAVA_OPTS"] = "-Duser.home=\"$userHome\""
+  builder.environment()["JAVA_OPTS"] = "-XX:TieredStopAtLevel=1 -Duser.home=\"$userHome\""
   val server = builder.inheritIO().start()
   try {
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)

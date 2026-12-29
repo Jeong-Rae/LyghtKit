@@ -38,6 +38,7 @@ class RecallTest :
           covered.keys shouldBe active
         }
       }
+      val reviews = mutableMapOf<Triple<String, String, Path>, List<String>>()
       for ((file, contract) in expectations) {
         val cases = contract.cases(sources, byId.keys)
         val id = contract.guidelineId
@@ -47,15 +48,14 @@ class RecallTest :
             val outcome = if (expected) "포함한다" else "제외한다"
             for ((name, driver) in drivers) {
               scenario("[$name] ${sources.relativize(path)} 변경 시 $id 지침을 $outcome") {
-                withRecallProject { project ->
-                  val developer = Developer(project)
-                  val agent = CodingAgent(project, driver)
-
-                  val change = developer.changes(path)
-                  val received = agent.review(change)
-
-                  if (expected) received shouldContain id else received shouldNotContain id
-                }
+                val received =
+                    reviews.getOrPut(Triple(contract.repository, name, path)) {
+                      withRecallProject { project ->
+                        val change = Developer(project).changes(path)
+                        CodingAgent(project, driver).review(change)
+                      }
+                    }
+                if (expected) received shouldContain id else received shouldNotContain id
               }
             }
           }
