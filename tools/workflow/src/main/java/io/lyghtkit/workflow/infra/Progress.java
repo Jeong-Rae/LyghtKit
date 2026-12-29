@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.Callable;
-import java.util.function.Function;
 
 public final class Progress {
   private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -50,10 +49,13 @@ public final class Progress {
     }
   }
 
-  public static <T> T track(String stage, Step<T> work, Function<T, String> end) throws Exception {
-    var progress = new Progress(stage);
+  public static void step(String description) {
+    if (!QUIET.isBound()) print("진행", description);
+  }
+
+  public static <T> T track(Step<T> work) throws Exception {
+    var progress = new Progress("");
     if (progress.quiet) return work.run(progress);
-    progress.log("시작");
     var animation =
         new TimerTask() {
           @Override
@@ -65,15 +67,12 @@ public final class Progress {
       TIMER.schedule(animation, 400, 400);
     }
 
-    String status = "실패";
     try {
-      T result = work.run(progress);
-      status = end.apply(result);
-      return result;
+      return work.run(progress);
     } finally {
       animation.cancel();
       TIMER.purge();
-      progress.finish(status);
+      progress.finish("");
     }
   }
 
@@ -133,12 +132,27 @@ public final class Progress {
     finished = true;
     clearIndicator();
     if (!lineStart) System.err.println();
-    log(status);
+    if (!status.isEmpty()) log(status);
   }
 
   private void log(String status) {
     double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
-    System.err.printf(
-        Locale.ROOT, "[%s] %s %s (%.1f초)%n", LocalTime.now().format(CLOCK), stage, status, seconds);
+    print(
+        status,
+        stage + (status.equals("시작") ? "" : String.format(Locale.ROOT, " (%.1f초)", seconds)));
+  }
+
+  private static void print(String status, String message) {
+    String label = "[" + status + "]";
+    if (interactive() && System.getenv("NO_COLOR") == null) {
+      int color =
+          switch (status) {
+            case "완료" -> 32;
+            case "실패" -> 31;
+            default -> 36;
+          };
+      label = "\033[" + color + "m" + label + "\033[0m";
+    }
+    System.err.printf("[%s] %s %s%n", LocalTime.now().format(CLOCK), label, message);
   }
 }
