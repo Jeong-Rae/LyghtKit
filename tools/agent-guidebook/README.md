@@ -1,80 +1,63 @@
 # Agent Guidebook
 
-Codex가 Git 저장소에서 파일을 변경하면 Guidebook이 관련 지침을 찾아 전달합니다.
+Agent Guidebook은 Codex가 Git 저장소에서 파일을 변경하면 관련 지침을 찾아 세션마다 한 번씩 전달합니다.
 
-## Guidebook 설치
+## 설치와 업데이트
 
-Linux x64와 Windows x64에서 최신 정식 릴리스의 GraalVM 실행 파일 하나를 설치합니다. 서버와 Hook에 별도 Java나 Python 설치가 필요하지 않습니다. 저장소 작업에는 Git을 사용합니다.
-
-Linux에서 실행합니다.
+Git이 필요합니다. 최신 정식 버전은 사용자 홈의 `.local/bin`에 설치됩니다. 업데이트할 때는 실행 중인 Guidebook 서버를 종료한 뒤 다시 설치합니다.
 
 ```sh
+# Linux x64
 curl -fsSL https://tool.jeongrae.me/guidebook/ | sh
+# 새 터미널에도 적용하려면 셸 시작 설정에 이 줄을 추가합니다.
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Windows PowerShell 7에서 실행합니다.
-
 ```powershell
+# Windows x64의 PowerShell 7에서 설치한 뒤 새 터미널을 엽니다.
 curl.exe -fsSL https://tool.jeongrae.me/guidebook/pwsh | pwsh
 ```
 
-설치기는 SHA-256을 대조하고 사용자 홈의 `.local/bin`에 실행 파일을 저장합니다. 업데이트할 때는 실행 중인 Guidebook 서버를 종료하고 같은 명령을 실행합니다. Linux에서는 이 디렉터리를 PATH에 추가합니다. Windows에서는 새 터미널을 엽니다.
-
-사용할 Git 저장소에서 다음 명령을 실행합니다.
+## Codex 연결과 해제
 
 ```sh
+# 설치와 업데이트 후 사용할 Git 저장소마다 루트에서 등록합니다.
 guidebook --version
-guidebook --help
 guidebook hook install
 ```
 
-Codex의 `/hooks`에서 SessionStart와 PostToolUse Hook을 확인하고 신뢰합니다. 기존 사용자는 저장소마다 등록 명령을 다시 실행합니다. 세션을 시작하거나 재개할 때 Guidebook 서버가 자동으로 시작합니다. 등록을 해제하려면 `guidebook hook uninstall`을 실행합니다.
+프로젝트 루트에서 Codex를 시작합니다.
 
-## 개발용 빌드
+```text
+/hooks
+```
 
-GraalVM 25와 JDK 17, 운영체제에 맞는 C 컴파일러를 준비합니다. `tools/agent-guidebook`에서 `./gradlew nativeGuidebook`을 실행합니다. 결과는 `build/guidebook` 또는 `build/guidebook.exe`입니다. 릴리스 전에 `src/main/resources/guidebook.version`과 루트의 `scripts/installers.mjs`에서 버전을 갱신합니다. CI에서 이 값과 태그, 설치 후 버전 출력을 대조합니다.
+`SessionStart`와 `PostToolUse` 훅(Hook)을 확인한 뒤 신뢰합니다. 세션을 시작하거나 재개하면 서버가 자동으로 시작합니다.
 
-## 지침 제공 방식
+```sh
+# 연결을 해제할 저장소 루트에서 실행합니다.
+guidebook hook uninstall
+```
 
-`apply_patch`와 Bash 도구 실행 후 Hook 클라이언트가 이벤트를 Unix 소켓으로 전달하면 서버가 파일 변경을 확인합니다.
+## 검색할 파일 지정
 
-프로젝트별 지침은 `.agent`(해당 디렉터리가 없으면 `.agents/guides`) 아래 지침별 디렉터리에 `guideline.yaml`과 `content.md`를 함께 둡니다. 서버는 프로젝트 Git `origin`과 지침 범위가 일치할 때 관련 지침을 제공합니다.
+Guidebook은 `apply_patch`와 `Bash` 실행 후 변경된 파일을 검색합니다. `Bash`에서는 명령의 성공 여부와 관계없이 Git에 추가, 수정 또는 충돌 상태로 남은 일반 파일을 모두 확인합니다. 삭제하거나 Git이 무시하는 파일은 제외합니다.
 
-같은 세션에서 `apply_patch`와 `Bash`는 검증 이력을 공유합니다. 절대 경로와 내용의 SHA-256이 이전에 검증한 파일과 같으면 지침 검색을 건너뜁니다. 검색에 실패한 파일은 다음 호출에서 다시 검증합니다.
-
-같은 Session에는 각 지침을 한 번만 제공합니다. 제공 이력은 `~/.adaptive-guidebook/adaptive-guidebook.db`에 기록합니다.
-
-## 언어별 지침
-
-`.agents/guides/kt`와 `.agents/guides/java`에 언어별 지침을 둡니다. 디렉터리 이름은 탐색 경로이며 실제 적용 언어는 YAML의 `scope.languages`로 결정합니다. Kotlin 지침은 기존 ID를 유지하고 Java 지침에는 `-java`를 붙입니다.
-
-검색과 조사에서 읽을 파일은 프로젝트 루트의 `.guidebook.toml`에 지정합니다. 설정 파일이 없으면 Java와 Kotlin 파일만 읽습니다. 다음 예시는 기본 목록에 Python을 추가합니다.
+기본 검색과 조사 대상은 Java와 Kotlin 파일입니다. Python도 포함하려면 프로젝트 루트의 `.guidebook.toml`에 아래 목록을 작성합니다.
 
 ```toml
 allowed_extensions = ["java", "kt", "kts", "py"]
 ```
 
-목록은 기본값을 대체하며 다음 요청부터 적용됩니다. 확장자는 점 없이 적습니다. 대소문자를 구분하지 않으며 빈 배열은 모든 파일을 제외합니다. 확장자가 없거나 목록에 없는 파일은 공통 지침도 검색하지 않습니다. 기존에 다른 확장자를 검색했다면 해당 확장자를 목록에 추가하세요.
+목록은 다음 요청부터 기본값을 대체합니다. 확장자는 점 없이 적으며 대소문자를 구분하지 않습니다. 목록에 없거나 확장자가 없는 파일은 공통 지침도 검색하지 않습니다. 빈 배열은 검색을 중단합니다.
 
-허용한 파일은 UTF-8로 읽습니다. `.kt`와 `.kts`는 `kotlin`, 나머지는 소문자 확장자를 언어 이름으로 사용합니다. 잘못된 설정이나 UTF-8 디코딩 오류는 소스 읽기 오류로 보고합니다.
+같은 세션에서 경로와 내용이 같은 파일은 다시 검색하지 않습니다. 검색에 실패하면 다음 호출에서 재시도합니다. 소스 읽기 오류가 발생하면 설정과 파일의 UTF-8 인코딩을 확인합니다.
 
-Java 정규식은 변경된 파일 전체에서 관련 지침을 선택하는 조건입니다. 관련 지침의 검색 누락(False Negative)을 최소화하기 위해 Java 구문과 관련 토큰을 넓게 감지합니다. 주석, 문자열, 올바른 구현 또는 관련성이 낮은 코드가 일치하는 경우(False Positive)도 허용합니다. Agent는 제공된 본문을 참고해 적용 여부를 판단합니다. 정규식 일치는 설계 규칙 위반을 확정하지 않습니다. 모든 Do Not 예제와 관련 Java 구문을 검색 대상으로 검증합니다.
+## 프로젝트 지침 추가
 
-## JPA와 Spring Java 지침
+프로젝트 루트의 `.agent` 아래에 지침별 디렉터리를 만듭니다. `.agent`가 없으면 `.agents/guides`를 사용합니다. Java 지침을 추가하는 예시에서는 `.agents/guides/java/example-java/`에 `guideline.yaml`과 `content.md`를 만듭니다.
 
-JPA, 트랜잭션, Spring 지침 13개는 `scope.repositories: ["*"]`로 모든 저장소의 Java 파일 변경에 적용합니다. 지침을 사용하려면 대상 저장소에서 Guidebook이 탐색하는 디렉터리에 지침을 배치하고 Codex Hook을 연결합니다. 기존 통합 JPA 및 Spring Boot 지침 디렉터리 두 개는 제거합니다. 지침 ID가 변경되므로 기존 세션에서도 관련 파일을 다시 검색하면 새 지침이 제공될 수 있습니다.
-
-Javadoc 반환 및 예외 조건 지침은 기존과 같이 `Jeong-Rae/MasterServer`에만 적용합니다. 기존 인라인 YAML 지침이 있다면 Guidebook이 탐색하는 디렉터리 밖으로 옮깁니다.
-
-## 지침 파일 구성
-
-```text
-.agents/guides/java/{guideline}/
-  guideline.yaml
-  content.md
-```
-
-`guideline.yaml`에는 지침 ID, 적용 범위, 이벤트, 매칭 조건과 본문 참조를 둡니다.
+`guideline.yaml`에서 Git의 `origin`에 맞는 저장소와 적용 언어, 검색 조건을 지정합니다. 아래 예시는 모든 저장소의 Java 파일에서 `interface`를 찾습니다.
 
 ```yaml
 id: example-java
@@ -89,109 +72,104 @@ match:
 content: content.md
 ```
 
-`content.md`에는 에이전트에 제공할 Markdown 본문을 작성합니다. `content`는 같은 디렉터리의 `content.md`를 가리켜야 합니다. 본문 파일이 없거나 비어 있거나 UTF-8로 읽을 수 없으면 지침 로딩 오류가 발생합니다. 절대 경로, 상위 디렉터리 참조, 심볼릭 링크 및 인라인 본문은 허용하지 않습니다.
+같은 디렉터리의 `content.md`에 지침 본문을 UTF-8로 작성합니다. 빈 파일과 절대 경로, 상위 디렉터리 참조, 심볼릭 링크, YAML에 직접 쓴 본문은 허용하지 않습니다.
 
-## Shell 도구 변경 파일 검색
+`scope.languages`에는 `.kt`와 `.kts`의 경우 `kotlin`을, 나머지는 소문자 확장자를 씁니다. Kotlin 지침은 기존 ID를 유지하고 Java 지침은 ID에 `-java`를 붙입니다.
 
-`Bash` 도구 실행 이후 JGit으로 Worktree와 Index의 변경 파일을 조회합니다. `sed`, Python, 리다이렉션 등 명령의 종류와 종료 코드에 관계없이 현재 추가, 수정 또는 충돌 상태인 일반 파일을 기존 지침 검색에 전달합니다. 삭제된 파일은 제외합니다.
+JPA와 트랜잭션, Spring 지침 13개는 모든 저장소의 Java 파일에 적용됩니다. Javadoc 반환 및 예외 조건 지침은 `Jeong-Rae/MasterServer`에만 적용됩니다. 정규식을 변경하면 [Recall 인수 테스트](src/test/resources/recall/README.md)로 검색 결과를 확인합니다.
 
-이전에 변경한 파일도 검색 대상이 될 수 있습니다. 같은 Session에 이미 제공한 지침은 다시 제공하지 않습니다. Git에 무시된 파일, 명령 내부에서 커밋하거나 원래 내용으로 되돌린 파일은 Git 상태에 남지 않으면 검색하지 않습니다. Codex는 프로젝트 루트에서 실행합니다.
+## 로컬 서버와 제공 이력
 
-## 개발 명령
+여러 저장소가 서버 하나를 공유합니다. 시작에 실패하면 `~/.cache/agent-guidebook/server.log`를 확인합니다. 같은 디렉터리의 `endpoint`에는 임시 포트와 인증 정보가 있습니다.
 
-`guidebook dev --help`에서 조사와 수집 제안 명령을 확인합니다. 채점과 별도 Codex 평가, 메일 발송은 소스 저장소에서 실행하는 개발 도구입니다. 아래 예시의 `$LYGHTKIT`은 LyghtKit 저장소의 절대 경로입니다.
+```sh
+# 서버를 직접 시작합니다.
+guidebook
+```
 
-## 로컬 서버 운영
+Linux에서 전용 Unix 소켓을 쓰려면 두 터미널에 같은 절대 경로를 지정합니다.
 
-여러 저장소에서 하나의 서버를 공유합니다. 임시 포트와 인증 정보는 사용자 홈의 `.cache/agent-guidebook/endpoint`에 저장합니다. 백그라운드 서버의 시작 로그는 같은 디렉터리의 `server.log`에서 확인합니다. 직접 실행하려면 `guidebook`을 실행합니다.
+```sh
+# 서버 터미널에서 소켓을 둘 디렉터리를 준비합니다.
+mkdir -p "$HOME/.cache/agent-guidebook"
+guidebook --socket "$HOME/.cache/agent-guidebook/server.sock"
+```
 
-Linux에서 전용 Unix 소켓을 사용하려면 `guidebook --socket PATH`로 서버를 시작하고 Codex를 실행할 터미널에서 `GUIDEBOOK_SOCKET`을 같은 절대 경로로 지정합니다.
+```sh
+# Codex를 시작할 터미널
+export GUIDEBOOK_SOCKET="$HOME/.cache/agent-guidebook/server.sock"
+```
 
-## 호출별 시간 측정
-
-서버와 Codex를 실행하는 두 터미널에서 시작 전에 `GUIDEBOOK_TRACE`에 같은 기록 파일의 절대 경로를 지정합니다. 호출 ID, 작업, 상태, 경과 시간(ns)을 탭으로 구분해 기록합니다. `process`는 클라이언트 실행 시간이며 `application`은 서버의 요청 처리 시간입니다. `write`는 메모리 버퍼 쓰기, `transfer`는 소켓 응답 전송입니다. 중첩된 작업의 시간을 합산하면 중복됩니다.
-
-`guides`에는 경로 탐색(discover), YAML 읽기와 해석(yamlRead, yamlParse), 본문 조회(document), 정규식 컴파일(compile)이 포함됩니다. `match`에서 정규식을 평가한 시간은 `regex`입니다. `connect`는 JDBC 연결, `schema`는 테이블 확인, `history`와 `record`는 제공 이력 조회와 저장입니다. `response`는 응답 생성(render)과 쓰기(write)를 포함합니다. 각 호출에서 반복한 구간은 같은 이름의 완료 시간을 더해 비교합니다.
-
-## SQLite 제공 이력 조회
-
-Bash와 `-readonly`를 지원하는 sqlite3가 필요합니다. Guidebook 실행 후 LyghtKit 루트에서 조회합니다. Java의 기본 사용자 디렉터리를 쓰면 DB는 `~/.adaptive-guidebook/adaptive-guidebook.db`에 있습니다. `-Duser.home`을 지정했다면 해당 디렉터리 아래의 DB를 선택합니다.
+호출 시간을 측정하려면 서버와 Codex를 시작하기 전에 두 터미널에서 `GUIDEBOOK_TRACE`에 같은 기록 파일의 절대 경로를 지정합니다. `process`는 클라이언트 실행 시간이고 `application`은 서버 처리 시간입니다. 단위는 나노초입니다.
 
 ```bash
+# LyghtKit 루트에서 실행합니다. 읽기 전용 모드를 지원하는 sqlite3가 필요합니다.
+# Java 사용자 홈을 변경했다면 HOME 대신 해당 경로를 씁니다.
 db="$HOME/.adaptive-guidebook/adaptive-guidebook.db"
+# 최근 30건과 세션별, 지침별 제공 횟수를 조회합니다.
 tools/agent-guidebook/bin/inspect-db.sh recent "$db"
 tools/agent-guidebook/bin/inspect-db.sh sessions "$db"
 tools/agent-guidebook/bin/inspect-db.sh guidelines "$db"
+# 제공 이력을 저장하는 데이터베이스 구조를 확인합니다.
 tools/agent-guidebook/bin/inspect-db.sh schema "$db"
 ```
 
-인자를 생략하면 기본 DB의 최근 30건을 표시합니다. sessions와 guidelines는 각각 세션별, 지침별 제공 횟수를 표시합니다. 파일이 없으면 오류로 종료합니다. provision의 기본 키는 session_id와 guideline_id이며 provided_at은 UTC 기준 제공 시각 문자열입니다. reviewed_source는 파일 내용 검증 이력입니다.
+## HTTP로 지침 검색
 
-같은 스키마와 최근 30건을 직접 조회할 수 있습니다.
-
-```bash
-sqlite3 -init /dev/null -readonly "$db" '.schema provision'
-sqlite3 -init /dev/null -readonly -header -column "$db" \
-  'SELECT session_id, guideline_id, provided_at FROM provision
-   ORDER BY julianday(provided_at) DESC, session_id, guideline_id LIMIT 30;'
-```
-
-## 지침의 맥락과 정규식 평가
-
-조사할 작업 사본에서 `guidebook dev investigate`를 실행하면 `~/.adaptive-guidebook/research/run-*`에 조사 자료가 생깁니다. 출력된 경로를 사용합니다. 조사 명령은 세션의 제공 이력을 변경하지 않습니다.
+신뢰하는 Git 저장소 한 곳에서만 사용합니다. 루트의 `.git`이 파일이면 시작할 수 없습니다. 신뢰할 수 없는 사용자가 경로를 바꿀 수 있는 저장소에서는 실행하지 않습니다. 서버는 `127.0.0.1`에서만 요청을 받습니다. 포트를 외부로 전달하지 않습니다. Codex 훅은 별도 Unix 소켓 서버가 필요합니다.
 
 ```bash
-run=$(guidebook dev investigate)
-cat "$run/snapshot.json"
-# labels.json의 각 relevant와 reason을 검토해 입력합니다.
-python3 "$LYGHTKIT/tools/agent-guidebook/bin/score.py" "$run"
-```
-
-snapshot.json에는 허용 목록에 포함된 변경 파일의 HEAD와 현재 전문, 지침별 본문과 정규식, 저장소·언어·이벤트 조건, 각 일치 문자열과 위치가 들어갑니다. 위치는 0부터 세는 UTF-16 단위이며 end는 포함하지 않습니다. 신규 파일의 before는 null입니다. 파일마다 모든 지침을 조사하므로 첫 일치 이후의 후보와 미일치도 확인할 수 있습니다. Git이 무시하지 않은 미추적 파일도 포함됩니다. 삭제된 파일과 심볼릭 링크는 제외합니다. 매번 별도 디렉터리에 저장합니다.
-
-labels.json에서 파일 버전과 지침 한 쌍마다 지침의 설명과 적용 조건이 코드 맥락에 맞으면 true, 무관하면 false, 보류하면 null을 입력합니다. reason에 판단 근거를 남깁니다. 예를 들어 분기문 지침의 if가 기획 문장의 if에만 일치했다면 false입니다. 규칙을 잘 지킨 코드여도 지침이 관련되면 true입니다.
-
-score의 total과 guides는 적용 범위와 정규식을 모두 반영합니다. regex_only는 범위 필터 전 정규식만의 결과입니다. cases에서 누락(FN)을 먼저 검토합니다. 보류(pending)는 지표 계산에서 제외합니다. 분모가 0이면 지표는 null입니다. 규칙 개선은 재현율을 먼저 비교하고 누락이 늘지 않는 후보 중 오탐(FP)이 적은 후보를 선택합니다. 동일한 입력의 반복 성능 시험은 정확도 표본으로 중복 집계하지 않습니다.
-
-## 저장소별 로컬 HTTP 서버
-
-`guidebook --http`는 HTTP 요청만 받습니다. Hook도 사용하려면 Unix 소켓 서버를 별도로 실행합니다. 기본 프로젝트는 현재 Git 루트입니다. 다른 프로젝트는 `guidebook --http --project PATH`로 지정합니다. HTTP 서버는 신뢰하는 일반 Git 저장소 한 곳을 시작 시 고정합니다. Git worktree처럼 루트의 `.git`이 파일인 경우에는 시작하지 않습니다.
-
-```bash
+# LyghtKit 루트에서 공백 없는 32자 이상의 임의 토큰을 만듭니다.
 export GUIDEBOOK_HTTP_TOKEN="$(openssl rand -hex 32)"
+# 기본값은 현재 Git 루트와 포트 8787입니다. 다른 저장소는 --project로 지정합니다.
 guidebook --http --port 8787 &
 server=$!
-# 서버가 준비된 뒤 같은 터미널에서 실행합니다.
-curl --fail-with-body http://127.0.0.1:8787/guidelines/search \
+# 서버가 연결을 거부하면 최대 5회 재시도합니다.
+curl --fail-with-body --retry 5 --retry-connrefused http://127.0.0.1:8787/guidelines/search \
   -H "Authorization: Bearer $GUIDEBOOK_HTTP_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"files":["tools/agent-guidebook/build.gradle.kts"]}'
+```
+
+```bash
+# 같은 터미널에서 서버를 종료합니다.
 kill "$server"
 unset GUIDEBOOK_HTTP_TOKEN
 ```
 
-- 서버는 127.0.0.1에서만 수신합니다. 기본 포트는 8787입니다. 공백 없는 32자 이상의 임의 토큰을 사용하고 외부로 포트를 전달하지 마세요.
-- 두 경로는 POST 요청과 길이를 명시한 1~65,536바이트 JSON 본문을 받습니다. 응답은 `id`와 `content`를 가진 객체의 배열입니다.
-- `/guidelines/search`는 제공 이력을 변경하지 않습니다. `/guidelines/provide`에는 같은 본문에 `sessionId`를 추가해 실제 Codex 세션 ID를 전달합니다. CLI와 동일한 SQLite 이력을 공유하며 커밋 후 응답합니다.
-- `files`에는 저장소 기준 상대 경로만 지정합니다. 절대 경로, 상위 디렉터리 이동, Git 메타데이터, 심볼릭 링크 경로는 거부합니다. 지침 트리에도 링크를 두지 마세요. 파일 검사와 읽기 사이에 경로를 바꿀 수 있는 신뢰하지 않는 사용자가 쓰는 디렉터리에서 실행하지 마세요.
-- 잘못된 요청은 400, 인증 오류는 401, 크기 제한 위반은 413, JSON 외 형식은 415, 내부 처리 실패는 500을 반환합니다.
+`files`에는 저장소 기준 상대 경로만 씁니다. 상위 디렉터리와 Git 메타데이터, 심볼릭 링크는 사용할 수 없습니다. 지침 디렉터리에도 링크를 두지 않습니다.
 
-## 기능 변경 시 확인할 설계 원칙
+길이를 명시한 1~65,536바이트 JSON 본문을 POST로 보내면 `id`와 `content`가 있는 객체 배열을 받습니다. `/guidelines/search`는 이력을 바꾸지 않습니다. 제공 이력을 남기려면 본문에 실제 Codex 세션 ID를 `sessionId`로 추가해 `/guidelines/provide`로 보냅니다.
 
-LyghtKit에서 Kotlin 파일을 변경하면 각 지침의 정규식이 해당하는 코드에 다음 문서를 연결합니다.
+## 검색 결과 평가
 
-| 변경 대상 | 가이드라인 |
-| --- | --- |
-| 검색과 제공의 요청, 실행, 전송 경계 | [기능별 진입점과 유스케이스](../../.agents/guides/kt/가이드북_기능별_진입점과_유스케이스/content.md) |
-| 지침 적용 조건과 세션 이력 | [도메인 행위와 함수 합성](../../.agents/guides/kt/가이드북_도메인_행위와_함수_합성/content.md) |
-| 제공 기록과 실패 처리 | [선언적 트랜잭션](../../.agents/guides/kt/가이드북_선언적_트랜잭션/content.md) |
-| 실행 환경별 동작 비교 | [행위 중심 인수 테스트](../../.agents/guides/kt/가이드북_행위_중심_인수_테스트/content.md) |
+```sh
+# 변경 파일 조사와 사례 수집에 사용할 명령을 확인합니다.
+guidebook dev --help
+```
 
-## 편집 후 정규식 일치 증거 수집
+Python 예시에서는 `LYGHTKIT`에 LyghtKit 저장소의 절대 경로를 지정합니다.
 
-기본 설정에서는 수집하지 않습니다. 개인이 관리하는 신뢰할 수 있는 저장소에서만 사용합니다. 각 파일과 지침의 **전문**을 검토하고 보존을 허용한 경우에만 다음 절차를 적용합니다. 예시는 설치한 CLI를 저장소 루트에서 실행합니다.
+### 변경 파일 조사와 채점
+
+조사할 때마다 `~/.adaptive-guidebook/research/run-*`에 변경 전후의 파일 전문과 지침 본문, 검색 결과를 저장합니다. 세션의 제공 이력은 바뀌지 않습니다.
 
 ```bash
+# 조사할 저장소에서 변경 내용과 지침을 비교합니다.
+run=$(guidebook dev investigate)
+cat "$run/snapshot.json"
+# $run/labels.json에 관련 여부(relevant)와 근거(reason)를 입력한 뒤 채점합니다.
+python3 "$LYGHTKIT/tools/agent-guidebook/bin/score.py" "$run"
+```
+
+지침이 코드와 관련되면 위반 여부와 관계없이 `true`, 무관하면 `false`를 입력합니다. 판단을 보류한 `null`은 채점에서 제외합니다. `cases`에서 누락을 먼저 확인하고 누락이 늘지 않는 후보 중 오탐이 적은 정규식을 선택합니다.
+
+### 일치 사례를 로컬에 저장하기
+
+기본적으로 수집하지 않습니다. 개인이 관리하는 신뢰할 수 있는 저장소에서만 사용합니다. **원본 파일과 지침 전문은 암호화되지 않습니다.** 자동 감지에서 빠진 비밀 정보가 없는지 두 파일을 직접 확인합니다.
+
+```bash
+# 저장소 루트에서 src/Example.java를 검토한 파일 경로로 바꿉니다.
 umask 077
 state="$HOME/.adaptive-guidebook"
 mkdir -p "$state"
@@ -199,51 +177,60 @@ chmod 700 "$state"
 guidebook dev snapshot-plan src/Example.java > "$state/proposal.json"
 ```
 
-제안 파일에는 저장소 루트와 파일명, 지침 ID, 지침 버전, 사례 해시가 들어 있습니다. 원치 않는 사례를 `cases`에서 제거하고 `transmit`은 비워 둡니다. 기존 승인 목록을 교체할 때는 이전 항목의 유지 여부도 확인합니다. 승인하면 다음 명령으로 적용합니다.
+`proposal.json`의 `cases`에는 보존을 승인한 사례만 남기고 `transmit`은 비워 둡니다. 기존 승인 목록을 교체하므로 유지할 항목도 확인합니다.
 
 ```bash
+# 검토 후 같은 터미널에서 승인 목록을 적용합니다.
 install -m 600 "$state/proposal.json" "$state/snapshot-approval.json"
 ```
 
-- 서버는 JVM 사용자 홈의 상태 디렉터리를 사용합니다. 심볼릭 링크, 소유자가 다르거나 권한이 다른 승인 파일은 적용하지 않습니다. 파일을 제거하면 신규 수집이 중단됩니다. 저장된 이력은 유지됩니다.
-- 승인한 소스, 경로, 저장소 식별자, 정규식, 지침 조건과 본문이 매칭 당시와 같아야 합니다. 편집할 예정인 내용은 동일 경로에 검토한 버전을 준비하고 먼저 승인합니다. 이미 검증한 파일은 같은 세션에서 다시 검색하지 않습니다. 내용 변경 후에는 다시 승인해야 합니다.
-- 일부 자격 증명 형식은 자동 제외합니다. 모든 비밀을 탐지할 수 없으므로 승인 전 소스와 지침 양쪽을 직접 확인하세요. 저장 파일은 암호화되지 않습니다.
-- `guide_snapshot`은 실제 검색을 종료시킨 첫 일치 파일의 전문, 지침, 트리거와 UTF-16 기준 시작 및 끝 위치(끝 제외)를 담습니다. 같은 ID에서 더 뒤에 있는 후보는 평가하지 않습니다.
-- `guide_observation`은 세션 해시, 관측 시각, 일치 여부와 신규 제공 결정 여부를 누적합니다. 캐시 재사용은 최초 관측이 있는 승인 사례에만 두 값 모두 거짓으로 남습니다. 제공은 트랜잭션에서 반환 대상으로 확정했다는 뜻입니다. 클라이언트 수신 여부나 규칙 위반 여부는 나타내지 않습니다.
-- 평가는 커밋 이후 별도 프로세스에서 수행합니다. 일치가 없는 코드의 누락 여부는 이 자료만으로 판단할 수 없습니다.
+승인 파일은 서버 사용자 소유의 일반 파일이어야 하며 권한은 `600`입니다. 소스나 경로, 저장소, 지침이 바뀌면 다시 승인합니다. 승인 파일을 제거하면 새 수집만 중단되고 기존 이력은 유지됩니다.
 
-## 승인된 증거를 별도 Codex 프로세스로 평가하기
+### Codex에 전송해 평가하기
 
-`guidebook dev snapshot-plan`의 `cases`는 로컬 수집 범위입니다. 코드와 지침을 Codex에 전송할 권한이 있을 때만 같은 승인 파일의 `transmit` 배열에 해당 사례의 `id`를 추가합니다. 이 값은 64자리 SHA-256입니다. 세션 ID와 절대 경로는 보내지 않습니다. 원본 파일 전체와 지침 본문, 상대 경로, 저장소 이름, 정규식 및 최초 일치 위치는 전송합니다.
+전송 권한이 있는 사례의 ID만 `snapshot-approval.json`의 `transmit` 배열에 추가합니다. 원본 파일 전체와 지침 본문, 상대 경로, 저장소 이름, 정규식, 최초 일치 위치를 전송합니다. 세션 ID와 절대 경로는 보내지 않습니다.
 
-로그인한 Codex CLI와 Python 3.11 이상이 필요합니다. Linux에서 Hook과 독립적으로 다음 명령을 실행합니다.
+Linux에서 로그인한 Codex CLI(Command line interface)와 Python 3.11 이상이 필요합니다.
 
 ```bash
+# MODEL_VERSION에 고정 모델 버전을 지정합니다. 미완료 사례를 최대 10개 평가합니다.
 python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION" --limit 10
+```
+
+```bash
+# SNAPSHOT_ID에 사례 ID를 지정하고 새 실행 키로 판정을 추가합니다.
 python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION" --only "$SNAPSHOT_ID" --run-key review-2
 ```
 
-- 첫 명령은 DB에 저장된 승인 사례 중 아직 완료되지 않은 작업을 최대 10개 실행합니다. 두 번째 명령은 한 건을 새 판정으로 추가합니다. 모델 식별자는 사용 가능한 고정 버전을 지정하세요. 별칭을 지정하면 별칭 문자열만 보존됩니다.
-- 매 작업 직전에 전송 승인과 본문 해시를 확인합니다. 프로세스 잠금은 종료 시 해제됩니다. 같은 모델, 정책, 실행 키로 다시 실행하면 미완료 건만 재시도합니다. 외부 호출이 끝나고 DB에 기록하기 전에 강제 종료되면 해당 건은 다시 호출될 수 있습니다.
-- Agent는 임시 디렉터리에서 읽기 전용으로 실행하고 셸, 앱, Hook, 하위 Agent, 웹 검색을 끕니다. 평가 중에는 SQLite 쓰기 트랜잭션을 유지하지 않습니다.
-- `guide_evaluation`은 정책 원문, 출력 스키마, 해시, 모델, 실행 키, 시도 횟수와 판정을 저장합니다. TP는 지침과 문맥이 관련된 경우이고 FP는 문맥이 다른 경우입니다. 근거가 부족하면 UNKNOWN을 사용합니다. 위반 여부, 코드 구조, 근거, 개선 후보는 별도 필드입니다. 판정은 제안이며 자동으로 정규식을 수정하지 않습니다.
-- 판정과 발송 대기 행은 함께 저장됩니다. 이 명령은 메일을 보내지 않습니다.
+같은 모델과 정책, 실행 키로 재시도하면 미완료 건만 평가합니다. 전송 후 결과를 저장하기 전에 중단되면 같은 사례가 다시 전송될 수 있습니다. 평가는 정규식을 바꾸거나 메일을 보내지 않습니다.
 
-저장소 루트에서 `PYTHONPATH=tools/agent-guidebook/bin python3 -B -m unittest discover -s tools/agent-guidebook/tests`로 외부 호출 없이 Worker를 시험합니다.
+### 평가 요약을 메일로 보내기
 
-## 평가 요약을 메일로 보내기
+기본적으로 발송하지 않습니다. 한 번에 모든 저장소의 대기 판정을 최대 100건까지 집계해 관련성과 위반 여부별 건수만 보냅니다. 재평가는 별도로 셉니다. 모든 저장소의 통계를 받을 권한이 있는 수신자 1명을 지정합니다.
 
-운영 발송은 기본적으로 꺼져 있습니다. `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_mail.py"`는 현재 사용자의 중앙 DB에서 발송 대기 중인 모든 저장소의 판정을 한 번에 최대 100건씩 집계합니다. 재평가도 별도 판정으로 셉니다. 관련성 및 위반 여부별 건수만 보내며 파일명, 코드, 정규식과 Agent의 설명은 제외합니다.
-
-운영자가 발송을 활성화할 때는 모든 대상 저장소의 통계를 받을 수 있는 수신자 한 명을 지정하세요. 발송 프로세스에만 다음 환경 변수를 주입합니다.
+발송 작업에만 아래 환경 변수를 설정합니다.
 
 | 변수 | 값 |
 | --- | --- |
-| GUIDEBOOK_SMTP_HOST | TLS를 사용하는 SMTP 서버 주소(포트 465) |
-| GUIDEBOOK_SMTP_FROM | 로그인 계정으로 사용할 발신 이메일 주소 |
-| GUIDEBOOK_SMTP_PASSWORD | 비밀 저장소에서 읽은 앱 비밀번호 |
-| GUIDEBOOK_SMTP_TO | 승인된 수신 이메일 주소 |
+| `GUIDEBOOK_SMTP_HOST` | TLS를 사용하는 SMTP 서버 주소(포트 465) |
+| `GUIDEBOOK_SMTP_FROM` | 로그인 계정으로 사용할 발신 이메일 주소 |
+| `GUIDEBOOK_SMTP_PASSWORD` | 비밀 저장소에서 읽은 앱 비밀번호 |
+| `GUIDEBOOK_SMTP_TO` | 승인된 수신 이메일 주소 |
 
-평가와 발송을 자동화하려면 운영 스케줄러에 `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_worker.py" --model "$MODEL_VERSION"`과 `python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_mail.py"`를 독립 작업으로 등록합니다. 설치 시 예약 작업을 만들지 않습니다.
+```bash
+# 발송에 실패하면 같은 명령으로 기존 묶음부터 재시도합니다.
+python3 "$LYGHTKIT/tools/agent-guidebook/bin/snapshot_mail.py"
+```
 
-발송 실패 시 같은 명령으로 기존 묶음부터 재시도합니다. 판정은 바뀌지 않습니다. SMTP 서버가 메일을 받고 DB에 완료를 기록하기 전에 프로세스가 중단되면 같은 Message-ID로 중복 전달될 수 있습니다.
+메일 서버가 수신한 뒤 발송 완료를 기록하기 전에 중단되면 중복 발송될 수 있습니다. 자동화할 때는 평가와 발송을 별도 작업으로 예약합니다.
+
+## 개발용 빌드
+
+GraalVM 25와 JDK(Java Development Kit) 17, 운영체제에 맞는 C 컴파일러가 필요합니다.
+
+```sh
+# LyghtKit 루트에서 시작합니다.
+cd tools/agent-guidebook
+# Linux에서는 build/guidebook, Windows에서는 build/guidebook.exe가 생성됩니다.
+./gradlew nativeGuidebook
+```
