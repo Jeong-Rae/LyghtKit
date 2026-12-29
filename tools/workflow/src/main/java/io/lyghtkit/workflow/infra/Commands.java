@@ -32,6 +32,10 @@ public record Commands(Path cwd, Path index) {
         });
   }
 
+  private static Result result(int status, String output, String[] args) {
+    return new Result(status, output, status == 0 ? "" : display(args));
+  }
+
   private static String display(String[] args) {
     var line = new StringJoiner(" ");
     boolean hide = false;
@@ -69,7 +73,7 @@ public record Commands(Path cwd, Path index) {
       p.getOutputStream().close();
       if (stream) {
         progress.copyOutput(p.getInputStream());
-        return new Result(p.waitFor(), "", display(args));
+        return result(p.waitFor(), "", args);
       }
       var diagnostics =
           new FutureTask<Void>(
@@ -82,7 +86,7 @@ public record Commands(Path cwd, Path index) {
           new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).stripTrailing();
       int status = p.waitFor();
       diagnostics.get();
-      return new Result(status, out, display(args));
+      return result(status, out, args);
     } finally {
       if (p.isAlive()) p.destroy();
     }

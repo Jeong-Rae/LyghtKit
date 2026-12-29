@@ -25,27 +25,25 @@ public final class Progress {
     return ScopedValue.where(QUIET, true).call(work::call);
   }
 
-  private final String stage;
-  private final long start = System.nanoTime();
   private boolean finished;
   private boolean lineStart = true;
   private boolean indicator;
   private int dots;
 
-  private Progress(String stage) {
-    this.stage = stage;
-  }
+  private Progress() {}
 
   public static <T> T command(String name, Callable<T> work) throws Exception {
-    var progress = new Progress(name);
-    progress.log("시작");
+    if (QUIET.isBound()) return work.call();
+    long start = System.nanoTime();
+    print("시작", name);
     boolean success = false;
     try {
       T result = work.call();
       success = true;
       return result;
     } finally {
-      progress.finish(success ? "완료" : "실패");
+      double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
+      print(success ? "완료" : "실패", name + String.format(Locale.ROOT, " (%.1f초)", seconds));
     }
   }
 
@@ -54,7 +52,7 @@ public final class Progress {
   }
 
   public static <T> T track(Step<T> work) throws Exception {
-    var progress = new Progress("");
+    var progress = new Progress();
     if (progress.quiet) return work.run(progress);
     var animation =
         new TimerTask() {
@@ -72,7 +70,7 @@ public final class Progress {
     } finally {
       animation.cancel();
       TIMER.purge();
-      progress.finish("");
+      progress.finish();
     }
   }
 
@@ -128,18 +126,10 @@ public final class Progress {
     dots = 0;
   }
 
-  private synchronized void finish(String status) {
+  private synchronized void finish() {
     finished = true;
     clearIndicator();
     if (!lineStart) System.err.println();
-    if (!status.isEmpty()) log(status);
-  }
-
-  private void log(String status) {
-    double seconds = (System.nanoTime() - start) / 1_000_000_000.0;
-    print(
-        status,
-        stage + (status.equals("시작") ? "" : String.format(Locale.ROOT, " (%.1f초)", seconds)));
   }
 
   private static void print(String status, String message) {

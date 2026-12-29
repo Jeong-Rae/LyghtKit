@@ -37,6 +37,7 @@ record AdvanceStack(Workspace w) {
     for (int i = 0; i < steps.length; i++) {
       var step = steps[i];
       var c = w.get(step.id());
+      Progress.step(c.branch() + " 후속 브랜치 동기화");
       w.verify(c);
       var at = new Commands(w.path(c.id()));
       w.clean(at.cwd());

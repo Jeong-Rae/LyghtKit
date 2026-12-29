@@ -2,16 +2,19 @@ package io.lyghtkit.workflow.review;
 
 import com.google.gson.JsonParser;
 import io.lyghtkit.workflow.infra.Github;
+import io.lyghtkit.workflow.infra.Progress;
 
 public record Conversation(Github hub) {
   public String createComment(String file) throws Exception {
-    return hub.api(
-        "issues/" + hub.number() + "/comments", "-X", "POST", "-f", "body=" + hub.body(file));
+    var number = hub.number();
+    Progress.step("PR #" + number + " 댓글 작성");
+    return hub.api("issues/" + number + "/comments", "-X", "POST", "-f", "body=" + hub.body(file));
   }
 
   public String createReply(String id, String file) throws Exception {
     var number = hub.number();
     check("pulls", number, id, false);
+    Progress.step("리뷰 댓글 #" + id + "에 답글 작성");
     return hub.api(
         "pulls/" + number + "/comments/" + id + "/replies",
         "-X",
@@ -37,17 +40,21 @@ public record Conversation(Github hub) {
   }
 
   private String update(String kind, String id, String file) throws Exception {
-    return hub.api(
-        check(kind, hub.number(), id, true), "-X", "PATCH", "-f", "body=" + hub.body(file));
+    var path = check(kind, hub.number(), id, true);
+    Progress.step("댓글 #" + id + " 수정");
+    return hub.api(path, "-X", "PATCH", "-f", "body=" + hub.body(file));
   }
 
   private String delete(String kind, String id) throws Exception {
-    return hub.api(check(kind, hub.number(), id, true), "-X", "DELETE");
+    var path = check(kind, hub.number(), id, true);
+    Progress.step("댓글 #" + id + " 삭제");
+    return hub.api(path, "-X", "DELETE");
   }
 
   private String check(String kind, String number, String id, boolean reply) throws Exception {
     if (!id.matches("[1-9][0-9]*")) throw new IllegalArgumentException("댓글 ID를 확인하세요");
     var path = kind + "/comments/" + id;
+    Progress.step("PR #" + number + " 댓글 확인");
     var comment = JsonParser.parseString(hub.api(path)).getAsJsonObject();
     var review = kind.equals("pulls");
     var url = comment.get(review ? "pull_request_url" : "issue_url").getAsString();
