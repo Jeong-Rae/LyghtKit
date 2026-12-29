@@ -2,6 +2,8 @@ package com.lyghtkit.agentguidebook.search
 
 import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
+import com.lyghtkit.agentguidebook.search.filesystem.FileSystemInputReader
+import com.lyghtkit.agentguidebook.search.filesystem.codexHome
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
@@ -13,6 +15,51 @@ import java.nio.file.Path
 
 class GuidelineSearchIntegrationTest :
     FeatureSpec({
+      feature("Codex 홈의 공용 지침") {
+        scenario("기본 홈과 사용자가 지정한 절대 경로를 구분합니다.") {
+          codexHome(null) shouldBe Path.of(System.getProperty("user.home"), ".codex")
+          codexHome("/tmp/custom") shouldBe Path.of("/tmp/custom")
+        }
+
+        scenario("프로젝트 지침이 없어도 공용 지침을 읽고, 같은 ID는 조건 평가 전에 프로젝트 지침으로 대체합니다.") {
+          withProject { cwd ->
+            val home = cwd.resolve("home")
+            val search = SearchGuidelinesUseCase(FileSystemInputReader(home))
+            val request =
+                SearchRequest(cwd, listOf(writeSource(cwd, "Order.kt", "class OrderService")))
+            writeGuideline(home, "one/guideline.yaml", guidelineFixture("one"))
+            writeGuideline(home, "two/guideline.yaml", guidelineFixture("two"))
+            Files.move(home.resolve(".agents/guides"), home.resolve("guides"))
+            search(request).map { it.id.value } shouldBe listOf("one", "two")
+
+            writeGuideline(
+                cwd,
+                "one/guideline.yaml",
+                guidelineFixture("one", patterns = listOf("Other")),
+            )
+            writeGuideline(cwd, "local/guideline.yaml", guidelineFixture("local"))
+            search(request).map { it.id.value } shouldBe listOf("local", "two")
+          }
+        }
+
+        scenario("공용 지침에 링크나 잘못된 YAML이 있으면 프로젝트 지침만 제공합니다.") {
+          withProject { cwd ->
+            val home = cwd.resolve("home")
+            val search = SearchGuidelinesUseCase(FileSystemInputReader(home))
+            val request =
+                SearchRequest(cwd, listOf(writeSource(cwd, "Order.kt", "class OrderService")))
+            writeGuideline(cwd, "local/guideline.yaml", guidelineFixture("local"))
+            writeGuideline(home, "one/guideline.yaml", guidelineFixture("one"))
+            val guides = Files.move(home.resolve(".agents/guides"), home.resolve("guides"))
+            val link = Files.createSymbolicLink(guides.resolve("link"), cwd)
+            search(request).map { it.id.value } shouldBe listOf("local")
+            Files.delete(link)
+            writeSource(guides, "broken/guideline.yaml", "invalid: [")
+            search(request).map { it.id.value } shouldBe listOf("local")
+          }
+        }
+      }
+
       feature("지침 검색 결과") {
         withScenarios(
             nameFn = { it.name },

@@ -15,13 +15,13 @@ import java.nio.file.attribute.BasicFileAttributes
 internal class GuidelineReader {
   private val yamlParser = GuidelineYamlParser()
 
-  fun read(root: Path): List<Guideline> {
+  fun read(root: Path, rejectLinks: Boolean = false): List<Guideline> {
     val rootAttributes = readRootAttributes(root) ?: return emptyList()
     if (!rootAttributes.isDirectory) {
       throw GuidelineLoadException("지침 경로가 디렉터리가 아닙니다: $root")
     }
 
-    val files = Timing.measure("discover") { findGuidelineFiles(root) }
+    val files = Timing.measure("discover") { findGuidelineFiles(root, rejectLinks) }
     val guidelines = files.map(yamlParser::read)
     validateUniqueIds(guidelines, root)
 
@@ -40,11 +40,17 @@ internal class GuidelineReader {
         throw GuidelineLoadException("지침 경로를 확인할 수 없습니다: $root", exception)
       }
 
-  private fun findGuidelineFiles(root: Path): List<Path> =
+  private fun findGuidelineFiles(root: Path, rejectLinks: Boolean): List<Path> =
       try {
+        if (rejectLinks && root.toRealPath() != root.normalize()) {
+          throw GuidelineLoadException("공용 지침 경로에 심볼릭 링크가 있습니다: $root")
+        }
         Files.walk(root).use { paths ->
           paths
               .filter { filepath ->
+                if (rejectLinks && Files.isSymbolicLink(filepath)) {
+                  throw GuidelineLoadException("공용 지침에 심볼릭 링크가 있습니다: $filepath")
+                }
                 Files.isRegularFile(filepath) && filepath.fileName.toString() == GUIDELINE_FILENAME
               }
               .toList()

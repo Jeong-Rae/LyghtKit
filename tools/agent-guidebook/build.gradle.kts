@@ -80,6 +80,7 @@ dependencies {
 
 tasks.withType<Test> {
   useJUnitPlatform()
+  environment("CODEX_HOME", temporaryDir.resolve("codex"))
   inputs.dir("../../.agents/guides")
   dependsOn(tasks.named("installDist"))
   systemProperty(

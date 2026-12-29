@@ -68,8 +68,14 @@ jobs:
           java-version: '25'
           cache: gradle
       - working-directory: tools/${{ matrix.tool == 'guidebook' && 'agent-guidebook' || matrix.tool }}
+        shell: bash
         run: |
-          ./gradlew test spotlessCheck
+          log="$RUNNER_TEMP/gradle-verify.log"
+          if ! ./gradlew test spotlessCheck 2>&1 | tee "$log"; then
+            grep -Fq 'Received status code 429 from server' "$log" || exit 1
+            sleep 30
+            ./gradlew test spotlessCheck
+          fi
           if [[ -d tests ]]; then PYTHONPATH=bin python3 -B -m unittest discover -s tests; fi
 
   native:
