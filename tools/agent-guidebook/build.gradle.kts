@@ -73,7 +73,7 @@ dependencies {
   implementation("org.xerial:sqlite-jdbc:3.53.4.0")
   implementation("org.yaml:snakeyaml:2.6")
 
-  testImplementation("io.kotest:kotest-assertions-core:6.2.4")
+  testImplementation("org.assertj:assertj-core:3.27.7")
   testImplementation("io.kotest:kotest-runner-junit5:6.2.4")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

@@ -1,10 +1,6 @@
 package com.lyghtkit.agentguidebook.bootstrap
 
-import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.FileVisitResult
@@ -22,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.assertj.core.api.Assertions.assertThat
 
 class CodexHookProcessIntegrationTest :
     FeatureSpec({
@@ -68,27 +65,14 @@ class CodexHookProcessIntegrationTest :
                       hookInput(cwd, "session-b"),
                   )
 
-              withClue(
-                  listOf(
-                          first.diagnostic("첫 번째 Session 호출"),
-                          repeated.diagnostic("같은 Session 재호출"),
-                          anotherSession.diagnostic("다른 Session 호출"),
-                      )
-                      .joinToString("\n\n")
-              ) {
-                first.exitCode shouldBe 0
-                repeated.exitCode shouldBe 0
-                anotherSession.exitCode shouldBe 0
-                first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-                repeated.stdout shouldBe ""
-                repeated.stderr shouldBe ""
-                anotherSession.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-                rows(databasePath) shouldContainExactly
-                    listOf(
-                        StoredProvision("session-a", "process-rule"),
-                        StoredProvision("session-b", "process-rule"),
-                    )
-              }
+              first.assertProvided("첫 번째 Session 호출")
+              repeated.assertEmpty("같은 Session 재호출")
+              anotherSession.assertProvided("다른 Session 호출")
+              assertThat(rows(databasePath))
+                  .containsExactly(
+                      StoredProvision("session-a", "process-rule"),
+                      StoredProvision("session-b", "process-rule"),
+                  )
             }
           }
         }
@@ -114,7 +98,7 @@ class CodexHookProcessIntegrationTest :
                     .redirectErrorStream(true)
                     .start()
             val sedOutput = sed.inputStream.bufferedReader(UTF_8).use { it.readText() }
-            withClue(sedOutput) { sed.waitFor() shouldBe 0 }
+            assertThat(sed.waitFor()).describedAs("%s", sedOutput).isZero()
             Files.delete(cwd.resolve("src/Probe.java.bak"))
 
             withServer(installation) { userHome ->
@@ -142,18 +126,10 @@ class CodexHookProcessIntegrationTest :
                       input,
                   )
 
-              withClue(first.diagnostic("sed 이후 호출")) {
-                first.exitCode shouldBe 0
-                first.additionalContext() shouldBe "[process-rule]\n프로세스 통합 지침입니다.\n"
-              }
-              withClue(repeated.diagnostic("같은 Session 재호출")) {
-                repeated.exitCode shouldBe 0
-                repeated.stdout shouldBe ""
-                repeated.stderr shouldBe ""
-              }
-              rows(
-                  userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
-              ) shouldContainExactly listOf(StoredProvision("session-bash", "process-rule"))
+              first.assertProvided("sed 이후 호출")
+              repeated.assertEmpty("같은 Session 재호출")
+              assertThat(rows(userHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")))
+                  .containsExactly(StoredProvision("session-bash", "process-rule"))
             }
           }
         }
@@ -178,12 +154,8 @@ class CodexHookProcessIntegrationTest :
                       ),
                   )
 
-              withClue(result.diagnostic("빈 검색 대상 호출")) {
-                result.exitCode shouldBe 0
-                result.stdout shouldBe ""
-                result.stderr shouldBe ""
-                Files.exists(databasePath) shouldBe false
-              }
+              result.assertEmpty("빈 검색 대상 호출")
+              assertThat(databasePath).doesNotExist()
             }
           }
         }
@@ -201,12 +173,11 @@ class CodexHookProcessIntegrationTest :
                       input = """{"hook_event_name":""",
                   )
 
-              withClue(result.diagnostic("잘못된 JSON 호출")) {
-                result.exitCode shouldBe 64
-                result.stdout shouldBe ""
-                result.stderr shouldContain "입력"
-                Files.exists(databasePath) shouldBe false
-              }
+              val details = result.diagnostic("잘못된 JSON 호출")
+              assertThat(result.exitCode).describedAs("%s", details).isEqualTo(64)
+              assertThat(result.stdout).describedAs("%s", details).isEmpty()
+              assertThat(result.stderr).describedAs("%s", details).contains("입력")
+              assertThat(databasePath).describedAs("%s", details).doesNotExist()
             }
           }
         }
@@ -225,12 +196,11 @@ class CodexHookProcessIntegrationTest :
                       hookInput(cwd, "session-db-error"),
                   )
 
-              withClue(result.diagnostic("저장 실패 호출")) {
-                result.exitCode shouldBe 1
-                result.stdout shouldBe ""
-                result.stderr shouldContain "Agent Guidebook 실행 실패"
-                Files.isDirectory(databasePath) shouldBe true
-              }
+              val details = result.diagnostic("저장 실패 호출")
+              assertThat(result.exitCode).describedAs("%s", details).isEqualTo(1)
+              assertThat(result.stdout).describedAs("%s", details).isEmpty()
+              assertThat(result.stderr).describedAs("%s", details).contains("Agent Guidebook 실행 실패")
+              assertThat(databasePath).describedAs("%s", details).isDirectory()
             }
           }
         }
@@ -247,9 +217,9 @@ private class TemporaryInstallation(
 
   override fun close() {
     try {
-      withClue("실행 전후 설치 파일의 상대 경로·내용·실행 권한이 달라졌습니다.") {
-        installationSnapshot(installationDirectory) shouldBe beforeExecution
-      }
+      assertThat(installationSnapshot(installationDirectory))
+          .describedAs("설치 파일의 상대 경로, 내용, 실행 권한")
+          .isEqualTo(beforeExecution)
     } finally {
       deleteTree(temporaryRoot)
     }
@@ -270,13 +240,28 @@ private data class CodexHookProcessResult(
   fun diagnostic(label: String): String =
       "$label: exitCode=$exitCode\nstdout:\n$stdout\nstderr:\n$stderr"
 
-  fun additionalContext(): String {
+  fun assertProvided(label: String) {
+    assertThat(exitCode).describedAs("%s", diagnostic(label)).isZero()
+    assertThat(additionalContext())
+        .describedAs("%s", label)
+        .isEqualTo("[process-rule]\n프로세스 통합 지침입니다.\n")
+  }
+
+  fun assertEmpty(label: String) {
+    assertThat(exitCode).describedAs("%s", diagnostic(label)).isZero()
+    assertThat(stdout).describedAs("%s stdout", label).isEmpty()
+    assertThat(stderr).describedAs("%s stderr", label).isEmpty()
+  }
+
+  private fun additionalContext(): String {
     val response = Json.parseToJsonElement(stdout).jsonObject
     val hookSpecificOutput = response.getValue("hookSpecificOutput").jsonObject
 
-    response.keys shouldBe setOf("hookSpecificOutput")
-    hookSpecificOutput.keys shouldBe setOf("hookEventName", "additionalContext")
-    hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content shouldBe "PostToolUse"
+    assertThat(response.keys).containsExactlyInAnyOrder("hookSpecificOutput")
+    assertThat(hookSpecificOutput.keys)
+        .containsExactlyInAnyOrder("hookEventName", "additionalContext")
+    assertThat(hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content)
+        .isEqualTo("PostToolUse")
 
     return hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content
   }
@@ -313,9 +298,8 @@ private fun hookInput(
   val decodedToolResponse =
       Json.parseToJsonElement(input).jsonObject.getValue("tool_response").jsonPrimitive.content
 
-  decodedToolResponse shouldBe toolResponse
-  decodedToolResponse shouldContain "\n"
-  decodedToolResponse shouldContain "Success. Updated the following files:"
+  assertThat(decodedToolResponse).isEqualTo(toolResponse)
+  assertThat(decodedToolResponse).contains("\n", "Success. Updated the following files:")
 
   return input
 }
@@ -560,8 +544,8 @@ private fun withServer(installation: TemporaryInstallation, action: (Path) -> Un
   } finally {
     server.destroy()
     try {
-      server.waitFor(PROCESS_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS) shouldBe true
-      Files.exists(socket) shouldBe false
+      assertThat(server.waitFor(PROCESS_TERMINATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue()
+      assertThat(socket).doesNotExist()
     } finally {
       stopProcess(server)
       deleteTree(userHome)

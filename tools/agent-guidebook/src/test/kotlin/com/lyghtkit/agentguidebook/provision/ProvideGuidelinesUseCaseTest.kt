@@ -13,14 +13,13 @@ import com.lyghtkit.agentguidebook.search.GuidelineLoadException
 import com.lyghtkit.agentguidebook.search.InputReader
 import com.lyghtkit.agentguidebook.search.InvalidSearchRequestException
 import com.lyghtkit.agentguidebook.search.SearchGuidelinesUseCase
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.shouldBe
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class ProvideGuidelinesUseCaseTest :
     FeatureSpec({
@@ -30,10 +29,11 @@ class ProvideGuidelinesUseCaseTest :
 
           val result = fixture.useCase(request("session-a"))
 
-          result shouldContainExactly fixture.matches
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-a", it.id.value) }
+          assertThat(result).containsExactlyElementsOf(fixture.matches)
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-a", it.id.value) }
+              )
         }
 
         scenario("같은 Session에서 반복 요청하면 이미 제공한 지침을 다시 반환하지 않습니다.") {
@@ -43,10 +43,11 @@ class ProvideGuidelinesUseCaseTest :
           fixture.useCase(request)
           val repeated = fixture.useCase(request)
 
-          repeated shouldBe emptyList()
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-a", it.id.value) }
+          assertThat(repeated).isEmpty()
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-a", it.id.value) }
+              )
         }
 
         scenario("기존 일부 이력만 제외하고 나머지를 검색 순서대로 기록합니다.") {
@@ -56,11 +57,9 @@ class ProvideGuidelinesUseCaseTest :
 
           val result = fixture.useCase(request("session-a"))
 
-          result shouldContainExactly listOf(fixture.matches.first())
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly
-              listOf(
+          assertThat(result).containsExactly(fixture.matches.first())
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactly(
                   provisionValue("session-a", "second-rule", earlierTime),
                   provisionValue("session-a", "first-rule"),
               )
@@ -72,14 +71,16 @@ class ProvideGuidelinesUseCaseTest :
           val firstSession = fixture.useCase(request("session-a"))
           val secondSession = fixture.useCase(request("session-b"))
 
-          firstSession shouldContainExactly fixture.matches
-          secondSession shouldContainExactly fixture.matches
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-a", it.id.value) }
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-b"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-b", it.id.value) }
+          assertThat(firstSession).containsExactlyElementsOf(fixture.matches)
+          assertThat(secondSession).containsExactlyElementsOf(fixture.matches)
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-a", it.id.value) }
+              )
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-b"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-b", it.id.value) }
+              )
         }
 
         scenario("이미 제공한 ID의 본문이 바뀌어도 해당 지침을 다시 반환하지 않습니다.") {
@@ -96,10 +97,11 @@ class ProvideGuidelinesUseCaseTest :
 
           val result = fixture.useCase(request("session-a"))
 
-          result shouldBe emptyList()
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-a", it.id.value) }
+          assertThat(result).isEmpty()
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-a", it.id.value) }
+              )
         }
       }
 
@@ -114,9 +116,9 @@ class ProvideGuidelinesUseCaseTest :
 
           val result = fixture.useCase(request("session-a"))
 
-          result shouldBe emptyList()
-          provisionValues(fixture.store.allProvisions()) shouldContainExactly
-              provisionValues(initialHistory)
+          assertThat(result).isEmpty()
+          assertThat(provisionValues(fixture.store.allProvisions()))
+              .containsExactlyElementsOf(provisionValues(initialHistory))
         }
 
         scenario("이력 조회에 실패하면 원래 예외를 전달하고 기존 이력을 보존합니다.") {
@@ -129,11 +131,9 @@ class ProvideGuidelinesUseCaseTest :
                   requireSearchInsideTransaction = true,
               )
 
-          val thrown =
-              shouldThrow<IllegalArgumentException> { fixture.useCase(request("session-a")) }
-
-          thrown shouldBe failure
-          provisionValues(fixture.store.allProvisions()) shouldBe provisionValues(history)
+          assertThatThrownBy { fixture.useCase(request("session-a")) }.isSameAs(failure)
+          assertThat(provisionValues(fixture.store.allProvisions()))
+              .isEqualTo(provisionValues(history))
         }
 
         scenario("검색 오류는 원래 예외 객체와 기존 이력을 보존합니다.") {
@@ -146,13 +146,8 @@ class ProvideGuidelinesUseCaseTest :
               )
           val before = provisionValues(fixture.store.allProvisions())
 
-          val thrown =
-              shouldThrow<GuidelineLoadException> {
-                fixture.useCase(request("session-a"))
-              }
-
-          (thrown === failure) shouldBe true
-          provisionValues(fixture.store.allProvisions()) shouldBe before
+          assertThatThrownBy { fixture.useCase(request("session-a")) }.isSameAs(failure)
+          assertThat(provisionValues(fixture.store.allProvisions())).isEqualTo(before)
         }
 
         scenario("두 번째 기록이 실패하면 앞선 기록도 rollback하고 원래 예외를 전달합니다.") {
@@ -166,10 +161,8 @@ class ProvideGuidelinesUseCaseTest :
               )
           val before = provisionValues(fixture.store.allProvisions())
 
-          shouldThrow<IllegalStateException> {
-            fixture.useCase(request("session-a"))
-          }
-          provisionValues(fixture.store.allProvisions()) shouldBe before
+          assertThatThrownBy { fixture.useCase(request("session-a")) }.isSameAs(failure)
+          assertThat(provisionValues(fixture.store.allProvisions())).isEqualTo(before)
         }
 
         scenario("commit이 실패하면 이력을 rollback하고 성공 결과를 반환하지 않습니다.") {
@@ -182,10 +175,8 @@ class ProvideGuidelinesUseCaseTest :
               )
           val before = provisionValues(fixture.store.allProvisions())
 
-          shouldThrow<IllegalStateException> {
-            fixture.useCase(request("session-a"))
-          }
-          provisionValues(fixture.store.allProvisions()) shouldBe before
+          assertThatThrownBy { fixture.useCase(request("session-a")) }.isSameAs(failure)
+          assertThat(provisionValues(fixture.store.allProvisions())).isEqualTo(before)
         }
 
         scenario("검색과 이력 기록은 같은 Transaction에서 실행합니다.") {
@@ -193,10 +184,11 @@ class ProvideGuidelinesUseCaseTest :
 
           val result = fixture.useCase(request("session-a"))
 
-          result shouldContainExactly fixture.matches
-          provisionValues(
-              fixture.repository.provisionsFor(SessionId("session-a"))
-          ) shouldContainExactly fixture.matches.map { provisionValue("session-a", it.id.value) }
+          assertThat(result).containsExactlyElementsOf(fixture.matches)
+          assertThat(provisionValues(fixture.repository.provisionsFor(SessionId("session-a"))))
+              .containsExactlyElementsOf(
+                  fixture.matches.map { provisionValue("session-a", it.id.value) }
+              )
         }
 
         scenario("상대 cwd로 요청하면 검색 예외를 내고 이력을 보존합니다.") {
@@ -207,11 +199,10 @@ class ProvideGuidelinesUseCaseTest :
               )
           val before = provisionValues(fixture.store.allProvisions())
 
-          shouldThrow<InvalidSearchRequestException> {
-            fixture.useCase(request("session-a", cwd = Path.of("project")))
-          }
+          assertThatThrownBy { fixture.useCase(request("session-a", cwd = Path.of("project"))) }
+              .isInstanceOf(InvalidSearchRequestException::class.java)
 
-          provisionValues(fixture.store.allProvisions()) shouldBe before
+          assertThat(provisionValues(fixture.store.allProvisions())).isEqualTo(before)
         }
 
         scenario("상대 filepath로 요청하면 검색 예외를 내고 이력을 보존합니다.") {
@@ -222,13 +213,14 @@ class ProvideGuidelinesUseCaseTest :
               )
           val before = provisionValues(fixture.store.allProvisions())
 
-          shouldThrow<InvalidSearchRequestException> {
-            fixture.useCase(
-                request("session-a", filepaths = listOf(Path.of("src/OrderService.kt")))
-            )
-          }
+          assertThatThrownBy {
+                fixture.useCase(
+                    request("session-a", filepaths = listOf(Path.of("src/OrderService.kt")))
+                )
+              }
+              .isInstanceOf(InvalidSearchRequestException::class.java)
 
-          provisionValues(fixture.store.allProvisions()) shouldBe before
+          assertThat(provisionValues(fixture.store.allProvisions())).isEqualTo(before)
         }
       }
     })

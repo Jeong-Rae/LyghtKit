@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.domain
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class RepositoryIdentityTest :
     FeatureSpec({
@@ -21,9 +21,8 @@ class RepositoryIdentityTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            RepositoryIdentity(scenario.owner, "backend-order")
-          }
+          assertThatThrownBy { RepositoryIdentity(scenario.owner, "backend-order") }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -41,9 +40,8 @@ class RepositoryIdentityTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            RepositoryIdentity("acme", scenario.repository)
-          }
+          assertThatThrownBy { RepositoryIdentity("acme", scenario.repository) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -73,9 +71,8 @@ class RepositoryIdentityTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            RepositoryIdentity(scenario.owner, scenario.repository)
-          }
+          assertThatThrownBy { RepositoryIdentity(scenario.owner, scenario.repository) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -107,7 +104,7 @@ class RepositoryIdentityTest :
 
           val qualifiedName = identity.qualifiedName()
 
-          qualifiedName shouldBe scenario.expected
+          assertThat(qualifiedName).isEqualTo(scenario.expected)
         }
       }
     })

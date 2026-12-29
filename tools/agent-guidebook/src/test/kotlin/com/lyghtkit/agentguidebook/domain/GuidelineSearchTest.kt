@@ -2,8 +2,8 @@ package com.lyghtkit.agentguidebook.domain
 
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
 
 class GuidelineSearchTest :
     FeatureSpec({
@@ -36,8 +36,8 @@ class GuidelineSearchTest :
                       guidelines = listOf(kotlinGuideline, javaGuideline),
                   )
 
-          matches.map { it.id } shouldBe listOf(kotlinGuideline.id, javaGuideline.id)
-          matches.map { it.content } shouldBe listOf("kotlin 지침 본문", "java 지침 본문")
+          assertThat(matches.map { it.id }).containsExactly(kotlinGuideline.id, javaGuideline.id)
+          assertThat(matches.map { it.content }).containsExactly("kotlin 지침 본문", "java 지침 본문")
         }
       }
 
@@ -75,8 +75,8 @@ class GuidelineSearchTest :
                       guidelines = listOf(serviceGuideline, repositoryGuideline),
                   )
 
-          matches shouldBe
-              listOf(
+          assertThat(matches)
+              .containsExactly(
                   MatchedGuideline(serviceGuideline.id, serviceGuideline.content),
                   MatchedGuideline(repositoryGuideline.id, repositoryGuideline.content),
               )
@@ -141,7 +141,7 @@ class GuidelineSearchTest :
 
           val matches = search.search(repository, event, sources, guidelines)
 
-          matches shouldBe emptyList()
+          assertThat(matches).isEmpty()
         }
       }
 
@@ -164,10 +164,10 @@ class GuidelineSearchTest :
           val firstResult = search.search(repository, event, sources, guidelines)
           val secondResult = search.search(repository, event, sources, guidelines)
 
-          firstResult shouldBe listOf(MatchedGuideline(guideline.id, guideline.content))
-          secondResult shouldBe firstResult
-          sources shouldBe
-              listOf(
+          assertThat(firstResult).containsExactly(MatchedGuideline(guideline.id, guideline.content))
+          assertThat(secondResult).isEqualTo(firstResult)
+          assertThat(sources)
+              .containsExactly(
                   SourceFile(
                       filepath = Path.of("/workspace/src/OrderRepository.kt"),
                       content = "class OrderRepositoryImpl",
@@ -195,7 +195,7 @@ class GuidelineSearchTest :
                       guidelines = emptyList(),
                   )
 
-          matches shouldBe emptyList()
+          assertThat(matches).isEmpty()
         }
       }
     })

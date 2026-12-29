@@ -1,10 +1,9 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class PostToolUseHookCommandTest :
     FunSpec({
@@ -21,18 +20,18 @@ class PostToolUseHookCommandTest :
             """
                 .trimIndent() + "\n"
         val installed = updateHookConfig(config, "install")
-        installed shouldContain ".local/share/agent-guidebook/hooks/post-tool-use.sh"
-        updateHookConfig(installed, "install") shouldBe installed
-        updateHookConfig(installed, "uninstall") shouldBe config
-        updateHookConfig(config, "uninstall") shouldBe config
+        assertThat(installed).contains(".local/share/agent-guidebook/hooks/post-tool-use.sh")
+        assertThat(updateHookConfig(installed, "install")).isEqualTo(installed)
+        assertThat(updateHookConfig(installed, "uninstall")).isEqualTo(config)
+        assertThat(updateHookConfig(config, "uninstall")).isEqualTo(config)
       }
 
       test("잘못된 TOML과 사용자가 수정한 등록 블록은 덮어쓰지 않습니다") {
-        shouldThrow<IllegalArgumentException> { updateHookConfig("[invalid", "install") }
+        assertThatThrownBy { updateHookConfig("[invalid", "install") }
+            .isInstanceOf(IllegalArgumentException::class.java)
         val installed = updateHookConfig("", "install")
-        shouldThrow<IllegalArgumentException> {
-          updateHookConfig(installed + "extra = true\n", "uninstall")
-        }
+        assertThatThrownBy { updateHookConfig(installed + "extra = true\n", "uninstall") }
+            .isInstanceOf(IllegalArgumentException::class.java)
       }
 
       test("통합 설치의 Hook 등록은 SessionStart를 추가하고 해제 시 함께 제거합니다") {
@@ -42,13 +41,16 @@ class PostToolUseHookCommandTest :
           Files.writeString(path, existing)
           registerHook(path, "install", "python")
           val installed = Files.readString(path)
-          installed shouldContain "[[hooks.SessionStart]]"
-          installed shouldContain "guidebook session-start"
-          installed shouldContain "guidebook post-tool-use"
+          assertThat(installed)
+              .contains(
+                  "[[hooks.SessionStart]]",
+                  "guidebook session-start",
+                  "guidebook post-tool-use",
+              )
           registerHook(path, "install", "python")
-          Files.readString(path) shouldBe installed
+          assertThat(Files.readString(path)).isEqualTo(installed)
           registerHook(path, "uninstall", "python")
-          Files.readString(path) shouldBe existing
+          assertThat(Files.readString(path)).isEqualTo(existing)
         } finally {
           Files.delete(path)
         }
@@ -61,9 +63,9 @@ class PostToolUseHookCommandTest :
           command.environment()["GUIDEBOOK_SOCKET"] = directory.resolve("missing.sock").toString()
           command.environment().remove("GUIDEBOOK_EVALUATOR")
           val process = command.start()
-          process.waitFor() shouldBe 1
-          process.inputStream.readBytes().size shouldBe 0
-          process.errorStream.bufferedReader().readText() shouldContain "서버 소켓"
+          assertThat(process.waitFor()).isEqualTo(1)
+          assertThat(process.inputStream.readBytes()).isEmpty()
+          assertThat(process.errorStream.bufferedReader().readText()).contains("서버 소켓")
         } finally {
           Files.delete(directory)
         }
@@ -90,8 +92,8 @@ class PostToolUseHookCommandTest :
             )) {
           val process = ProcessBuilder(listOf("bash", "bin/guidebook") + args.split(" ")).start()
           process.outputStream.close()
-          process.waitFor() shouldBe 2
-          process.errorStream.bufferedReader().readText() shouldContain "사용법"
+          assertThat(process.waitFor()).isEqualTo(2)
+          assertThat(process.errorStream.bufferedReader().readText()).contains("사용법")
         }
       }
     })

@@ -1,12 +1,8 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.provision.SessionId
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -15,6 +11,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.jgit.api.Git
 
 class PostToolUseInputAdapterTest :
@@ -24,11 +22,11 @@ class PostToolUseInputAdapterTest :
       feature("Codex PostToolUse 입력 해석") {
         scenario("실측 apply_patch 입력을 읽으면, 지침 제공 요청을 반환합니다.") {
           withApplyPatchFixture { input, root ->
-            val request = adapter.read(input).shouldNotBeNull()
+            val request = checkNotNull(adapter.read(input))
 
-            request.sessionId shouldBe SessionId("<SESSION_ID>")
-            request.cwd shouldBe root
-            request.filepaths shouldContainExactly listOf(root.resolve("src/Probe.kt"))
+            assertThat(request.sessionId).isEqualTo(SessionId("<SESSION_ID>"))
+            assertThat(request.cwd).isEqualTo(root)
+            assertThat(request.filepaths).containsExactly(root.resolve("src/Probe.kt"))
           }
         }
 
@@ -57,7 +55,7 @@ class PostToolUseInputAdapterTest :
                 ),
             ),
         ) { scenario ->
-          scenario.input.let { adapter.read(it) } shouldBe null
+          assertThat(scenario.input.let { adapter.read(it) }).isNull()
         }
       }
 
@@ -88,20 +86,20 @@ class PostToolUseInputAdapterTest :
               createFile(root.resolve("src/ignored.bak"))
 
               val request =
-                  adapter
-                      .read(
+                  checkNotNull(
+                      adapter.read(
                           hookInput(
                               toolName = JsonPrimitive("Bash"),
                               cwd = JsonPrimitive(root.toString()),
                               toolResponse = JsonPrimitive("Exit code: 1"),
                           )
                       )
-                      .shouldNotBeNull()
+                  )
 
-              request.sessionId shouldBe SessionId("session-a")
-              request.cwd shouldBe root
-              request.filepaths shouldContainExactly listOf(added, modified, untracked, staged)
-              Files.isRegularFile(unchanged) shouldBe true
+              assertThat(request.sessionId).isEqualTo(SessionId("session-a"))
+              assertThat(request.cwd).isEqualTo(root)
+              assertThat(request.filepaths).containsExactly(added, modified, untracked, staged)
+              assertThat(unchanged).isRegularFile()
             }
           }
         }
@@ -117,13 +115,16 @@ class PostToolUseInputAdapterTest :
                   .setCommitter("Guidebook", "guidebook@example.com")
                   .call()
 
-              adapter.read(
-                  hookInput(
-                      toolName = JsonPrimitive("Bash"),
-                      cwd = JsonPrimitive(root.toString()),
-                      toolResponse = JsonNull,
+              assertThat(
+                      adapter.read(
+                          hookInput(
+                              toolName = JsonPrimitive("Bash"),
+                              cwd = JsonPrimitive(root.toString()),
+                              toolResponse = JsonNull,
+                          )
+                      )
                   )
-              ) shouldBe null
+                  .isNull()
             }
           }
         }
@@ -144,7 +145,8 @@ class PostToolUseInputAdapterTest :
                 ),
             ),
         ) { scenario ->
-          adapter.read(hookInput(toolResponse = JsonPrimitive(scenario.toolResponse))) shouldBe null
+          assertThat(adapter.read(hookInput(toolResponse = JsonPrimitive(scenario.toolResponse))))
+              .isNull()
         }
       }
 
@@ -303,16 +305,16 @@ class PostToolUseInputAdapterTest :
                 )
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(modified, added)
+            assertThat(request.filepaths).containsExactly(modified, added)
           }
         }
 
@@ -328,17 +330,17 @@ class PostToolUseInputAdapterTest :
                 )
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.cwd shouldBe cwd
-            request.filepaths shouldContainExactly listOf(relativeFile, absoluteFile)
+            assertThat(request.cwd).isEqualTo(cwd)
+            assertThat(request.filepaths).containsExactly(relativeFile, absoluteFile)
           }
         }
 
@@ -355,16 +357,16 @@ class PostToolUseInputAdapterTest :
                 )
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(firstFile, secondFile)
+            assertThat(request.filepaths).containsExactly(firstFile, secondFile)
           }
         }
 
@@ -375,16 +377,16 @@ class PostToolUseInputAdapterTest :
             val toolResponse = successfulToolResponse("A src/개발자 안내 문서.kt")
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(file)
+            assertThat(request.filepaths).containsExactly(file)
           }
         }
 
@@ -402,16 +404,16 @@ class PostToolUseInputAdapterTest :
                 )
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(existingFile)
+            assertThat(request.filepaths).containsExactly(existingFile)
           }
         }
 
@@ -443,12 +445,15 @@ class PostToolUseInputAdapterTest :
             val cwd = Files.createDirectories(root.resolve("payload cwd"))
             scenario.createFiles(cwd)
 
-            adapter.read(
-                hookInput(
-                    cwd = JsonPrimitive(cwd.toString()),
-                    toolResponse = JsonPrimitive(scenario.toolResponse),
+            assertThat(
+                    adapter.read(
+                        hookInput(
+                            cwd = JsonPrimitive(cwd.toString()),
+                            toolResponse = JsonPrimitive(scenario.toolResponse),
+                        )
+                    )
                 )
-            ) shouldBe null
+                .isNull()
           }
         }
 
@@ -503,16 +508,16 @@ class PostToolUseInputAdapterTest :
             val toolResponse = "Success. Updated the following files:\nM src/Original.kt\n"
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(file)
+            assertThat(request.filepaths).containsExactly(file)
           }
         }
 
@@ -538,19 +543,19 @@ class PostToolUseInputAdapterTest :
             val toolResponse = successfulToolResponse("M $literalPath")
 
             val request =
-                adapter
-                    .read(
+                checkNotNull(
+                    adapter.read(
                         hookInput(
                             cwd = JsonPrimitive(cwd.toString()),
                             toolResponse = JsonPrimitive(toolResponse),
                             toolInput = toolInput,
                         )
                     )
-                    .shouldNotBeNull()
+                )
 
-            request.filepaths shouldContainExactly listOf(outputFile)
-            Files.exists(patchDecoy) shouldBe true
-            Files.exists(marker) shouldBe false
+            assertThat(request.filepaths).containsExactly(outputFile)
+            assertThat(patchDecoy).exists()
+            assertThat(marker).doesNotExist()
           }
         }
       }
@@ -603,15 +608,14 @@ private fun hookInput(
 
 private fun PostToolUseInputAdapter.shouldReject(scenario: InvalidJsonScenario) {
   val exception =
-      shouldThrow<InvalidHookInputException> {
-        read(scenario.input)
-      }
+      assertThatThrownBy { read(scenario.input) }
+          .isInstanceOf(InvalidHookInputException::class.java)
 
-  exception.message shouldBe scenario.expectedMessage
+  exception.hasMessage(scenario.expectedMessage)
   if (scenario.expectedCauseType == null) {
-    exception.cause shouldBe null
+    exception.hasNoCause()
   } else {
-    scenario.expectedCauseType.isInstance(exception.cause) shouldBe true
+    exception.hasCauseInstanceOf(scenario.expectedCauseType)
   }
 }
 

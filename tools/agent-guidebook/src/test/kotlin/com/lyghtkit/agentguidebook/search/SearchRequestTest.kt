@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.search
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class SearchRequestTest :
     FeatureSpec({
@@ -18,7 +18,7 @@ class SearchRequestTest :
 
           suppliedFilepaths.clear()
 
-          request.filepaths shouldBe listOf(Path.of("/workspace/Order.kt"))
+          assertThat(request.filepaths).containsExactly(Path.of("/workspace/Order.kt"))
         }
 
         scenario("공개된 파일 경로 목록을 수정하면, 변경이 거부됩니다.") {
@@ -28,11 +28,12 @@ class SearchRequestTest :
                   filepaths = listOf(Path.of("/workspace/Order.kt")),
               )
 
-          shouldThrow<UnsupportedOperationException> {
-            (request.filepaths as MutableList<Path>).add(Path.of("/workspace/Other.kt"))
-          }
+          assertThatThrownBy {
+                (request.filepaths as MutableList<Path>).add(Path.of("/workspace/Other.kt"))
+              }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          request.filepaths shouldBe listOf(Path.of("/workspace/Order.kt"))
+          assertThat(request.filepaths).containsExactly(Path.of("/workspace/Order.kt"))
         }
       }
     })

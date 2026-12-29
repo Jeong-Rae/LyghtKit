@@ -4,21 +4,20 @@ import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
 import com.lyghtkit.agentguidebook.search.filesystem.FileSystemInputReader
 import com.lyghtkit.agentguidebook.search.filesystem.codexHome
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class GuidelineSearchIntegrationTest :
     FeatureSpec({
       feature("Codex 홈의 공용 지침") {
         scenario("기본 홈과 사용자가 지정한 절대 경로를 구분합니다.") {
-          codexHome(null) shouldBe Path.of(System.getProperty("user.home"), ".codex")
-          codexHome("/tmp/custom") shouldBe Path.of("/tmp/custom")
+          assertThat(codexHome(null)).isEqualTo(Path.of(System.getProperty("user.home"), ".codex"))
+          assertThat(codexHome("/tmp/custom")).isEqualTo(Path.of("/tmp/custom"))
         }
 
         scenario("프로젝트 지침이 없어도 공용 지침을 읽고, 같은 ID는 조건 평가 전에 프로젝트 지침으로 대체합니다.") {
@@ -30,7 +29,7 @@ class GuidelineSearchIntegrationTest :
             writeGuideline(home, "one/guideline.yaml", guidelineFixture("one"))
             writeGuideline(home, "two/guideline.yaml", guidelineFixture("two"))
             Files.move(home.resolve(".agents/guides"), home.resolve("guides"))
-            search(request).map { it.id.value } shouldBe listOf("one", "two")
+            assertThat(search(request).map { it.id.value }).containsExactly("one", "two")
 
             writeGuideline(
                 cwd,
@@ -38,7 +37,7 @@ class GuidelineSearchIntegrationTest :
                 guidelineFixture("one", patterns = listOf("Other")),
             )
             writeGuideline(cwd, "local/guideline.yaml", guidelineFixture("local"))
-            search(request).map { it.id.value } shouldBe listOf("local", "two")
+            assertThat(search(request).map { it.id.value }).containsExactly("local", "two")
           }
         }
 
@@ -52,10 +51,10 @@ class GuidelineSearchIntegrationTest :
             writeGuideline(home, "one/guideline.yaml", guidelineFixture("one"))
             val guides = Files.move(home.resolve(".agents/guides"), home.resolve("guides"))
             val link = Files.createSymbolicLink(guides.resolve("link"), cwd)
-            search(request).map { it.id.value } shouldBe listOf("local")
+            assertThat(search(request).map { it.id.value }).containsExactly("local")
             Files.delete(link)
             writeSource(guides, "broken/guideline.yaml", "invalid: [")
-            search(request).map { it.id.value } shouldBe listOf("local")
+            assertThat(search(request).map { it.id.value }).containsExactly("local")
           }
         }
       }
@@ -107,8 +106,8 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches shouldBe
-                listOf(
+            assertThat(matches)
+                .containsExactly(
                     MatchedGuideline(
                         id = GuidelineId("주문-저장소-규칙"),
                         content = "서비스는 저장소 추상화에 의존해야 합니다.\n",
@@ -151,8 +150,8 @@ class GuidelineSearchIntegrationTest :
                         )
                     )
 
-            matches.map { it.id } shouldBe
-                listOf(GuidelineId("alpha-rule"), GuidelineId("zeta-rule"))
+            assertThat(matches.map { it.id })
+                .containsExactly(GuidelineId("alpha-rule"), GuidelineId("zeta-rule"))
           }
         }
 
@@ -174,8 +173,8 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe
-                listOf(GuidelineId("alpha-rule"), GuidelineId("zeta-rule"))
+            assertThat(matches.map { it.id })
+                .containsExactly(GuidelineId("alpha-rule"), GuidelineId("zeta-rule"))
           }
         }
 
@@ -211,7 +210,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe listOf(GuidelineId("repository-rule"))
+            assertThat(matches.map { it.id }).containsExactly(GuidelineId("repository-rule"))
           }
         }
 
@@ -227,7 +226,7 @@ class GuidelineSearchIntegrationTest :
             val abstractDependencyGuideline = matches.single {
               it.id == GuidelineId("abstract-dependency-boundaries-and-confirmed-extension-points")
             }
-            abstractDependencyGuideline.content shouldContain "추상화는 의존성 방향을 분리"
+            assertThat(abstractDependencyGuideline.content).contains("추상화는 의존성 방향을 분리")
           }
         }
       }
@@ -246,12 +245,9 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches
-                .map { it.id.value }
-                .contains(
-                    "abstract-dependency-boundaries-and-confirmed-extension-points-java"
-                ) shouldBe true
-            matches.any { !it.id.value.endsWith("-java") } shouldBe false
+            assertThat(matches.map { it.id.value })
+                .contains("abstract-dependency-boundaries-and-confirmed-extension-points-java")
+                .allSatisfy { assertThat(it).endsWith("-java") }
           }
         }
       }
@@ -274,7 +270,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe listOf(GuidelineId("repository-rule"))
+            assertThat(matches.map { it.id }).containsExactly(GuidelineId("repository-rule"))
           }
         }
 
@@ -329,7 +325,7 @@ class GuidelineSearchIntegrationTest :
                           )
                       )
 
-              matches.map { it.id } shouldBe listOf(GuidelineId("repository-rule"))
+              assertThat(matches.map { it.id }).containsExactly(GuidelineId("repository-rule"))
             } finally {
               if (Files.exists(linkedWorktree)) {
                 runGit(repositoryRoot, "worktree", "remove", "--force", linkedWorktree.toString())
@@ -362,7 +358,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe listOf(GuidelineId("repository-rule"))
+            assertThat(matches.map { it.id }).containsExactly(GuidelineId("repository-rule"))
           }
         }
 
@@ -383,7 +379,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe listOf(GuidelineId("first-repository-rule"))
+            assertThat(matches.map { it.id }).containsExactly(GuidelineId("first-repository-rule"))
           }
         }
       }
@@ -417,8 +413,8 @@ class GuidelineSearchIntegrationTest :
             Files.writeString(filepath, "class OrderRepository")
             val updatedMatches = service(request)
 
-            initialMatches.map { it.id } shouldBe listOf(GuidelineId("service-rule"))
-            updatedMatches.map { it.id } shouldBe listOf(GuidelineId("repository-rule"))
+            assertThat(initialMatches.map { it.id }).containsExactly(GuidelineId("service-rule"))
+            assertThat(updatedMatches.map { it.id }).containsExactly(GuidelineId("repository-rule"))
           }
         }
       }
@@ -435,7 +431,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.single().content shouldBe markdown
+            assertThat(matches.single().content).isEqualTo(markdown)
           }
         }
 
@@ -463,11 +459,12 @@ class GuidelineSearchIntegrationTest :
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
             val exception =
-                shouldThrow<GuidelineLoadException> {
-                  Factory.fileSystem().invoke(SearchRequest(cwd, listOf(filepath)))
-                }
+                assertThatThrownBy {
+                      Factory.fileSystem().invoke(SearchRequest(cwd, listOf(filepath)))
+                    }
+                    .isInstanceOf(GuidelineLoadException::class.java)
             if (kind == "invalid-utf8") {
-              (exception.cause is java.nio.charset.CharacterCodingException) shouldBe true
+              exception.hasCauseInstanceOf(java.nio.charset.CharacterCodingException::class.java)
             }
           }
         }
@@ -487,9 +484,8 @@ class GuidelineSearchIntegrationTest :
             )
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            shouldThrow<GuidelineLoadException> {
-              Factory.fileSystem().invoke(SearchRequest(cwd, listOf(filepath)))
-            }
+            assertThatThrownBy { Factory.fileSystem().invoke(SearchRequest(cwd, listOf(filepath))) }
+                .isInstanceOf(GuidelineLoadException::class.java)
           }
         }
       }
@@ -509,18 +505,18 @@ class GuidelineSearchIntegrationTest :
             )
             val filepath =
                 writeSource(cwd, "src/OrderService.kt", "class OrderService // 변경하지 않습니다")
-            val sourceBytesBefore = Files.readAllBytes(filepath).toList()
-            val guidelineBytesBefore = Files.readAllBytes(guidelinePath).toList()
+            val sourceBytesBefore = Files.readAllBytes(filepath)
+            val guidelineBytesBefore = Files.readAllBytes(guidelinePath)
             val contentPath = guidelinePath.resolveSibling("content.md")
-            val contentBytesBefore = Files.readAllBytes(contentPath).toList()
+            val contentBytesBefore = Files.readAllBytes(contentPath)
 
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches.map { it.id } shouldBe listOf(GuidelineId("service-rule"))
-            Files.readAllBytes(filepath).toList() shouldBe sourceBytesBefore
-            Files.readAllBytes(guidelinePath).toList() shouldBe guidelineBytesBefore
-            Files.readAllBytes(contentPath).toList() shouldBe contentBytesBefore
+            assertThat(matches.map { it.id }).containsExactly(GuidelineId("service-rule"))
+            assertThat(Files.readAllBytes(filepath)).isEqualTo(sourceBytesBefore)
+            assertThat(Files.readAllBytes(guidelinePath)).isEqualTo(guidelineBytesBefore)
+            assertThat(Files.readAllBytes(contentPath)).isEqualTo(contentBytesBefore)
           }
         }
       }
@@ -583,7 +579,7 @@ class GuidelineSearchIntegrationTest :
             val matches =
                 Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
 
-            matches shouldBe emptyList()
+            assertThat(matches).isEmpty()
           }
         }
       }
@@ -606,15 +602,15 @@ class GuidelineSearchIntegrationTest :
             val search = Factory.fileSystem()
             fun ids(vararg files: Path) =
                 search(SearchRequest(cwd, files.toList())).map { it.id.value }
-            ids(custom, bare) shouldBe emptyList<String>()
+            assertThat(ids(custom, bare)).isEmpty()
             val config = cwd.resolve(".guidebook.toml")
             Files.writeString(config, "allowed_extensions = ['Custom']")
-            ids(custom) shouldBe listOf("custom-rule")
-            ids(kotlin, bare) shouldBe emptyList<String>()
+            assertThat(ids(custom)).containsExactly("custom-rule")
+            assertThat(ids(kotlin, bare)).isEmpty()
             Files.writeString(config, "allowed_extensions = []")
-            ids(custom) shouldBe emptyList<String>()
+            assertThat(ids(custom)).isEmpty()
             Files.delete(config)
-            ids(kotlin) shouldBe listOf("custom-rule")
+            assertThat(ids(kotlin)).containsExactly("custom-rule")
           }
         }
 
@@ -622,10 +618,11 @@ class GuidelineSearchIntegrationTest :
           withProject { cwd ->
             for (value in listOf("[", "123", "['.kt']", "[42]", "['']")) {
               Files.writeString(cwd.resolve(".guidebook.toml"), "allowed_extensions = $value")
-              shouldThrow<SourceReadException> {
+              assertThatThrownBy {
                     Factory.fileSystem()(SearchRequest(cwd, listOf(cwd.resolve("Test.kt"))))
                   }
-                  .message shouldContain ".guidebook.toml"
+                  .isInstanceOf(SourceReadException::class.java)
+                  .hasMessageContaining(".guidebook.toml")
             }
           }
         }
@@ -655,12 +652,12 @@ class GuidelineSearchIntegrationTest :
             Files.write(ignored, byteArrayOf(0xC3.toByte(), 0x28))
 
             val search = Factory.fileSystem()
-            search.invoke(SearchRequest(cwd, listOf(java, ignored))).map { it.id.value } shouldBe
-                listOf("common-rule", "java-rule")
-            search.invoke(SearchRequest(cwd, listOf(kotlin))).map { it.id.value } shouldBe
-                listOf("common-rule", "kotlin-rule")
-            search.invoke(SearchRequest(cwd, listOf(other))).map { it.id.value } shouldBe
-                emptyList<String>()
+            assertThat(search.invoke(SearchRequest(cwd, listOf(java, ignored))).map { it.id.value })
+                .containsExactly("common-rule", "java-rule")
+            assertThat(search.invoke(SearchRequest(cwd, listOf(kotlin))).map { it.id.value })
+                .containsExactly("common-rule", "kotlin-rule")
+            assertThat(search.invoke(SearchRequest(cwd, listOf(other))).map { it.id.value })
+                .isEmpty()
           }
         }
       }
@@ -721,7 +718,7 @@ class GuidelineSearchIntegrationTest :
                         )
                     )
 
-            matches shouldBe emptyList()
+            assertThat(matches).isEmpty()
           }
         }
       }
@@ -750,13 +747,15 @@ class GuidelineSearchIntegrationTest :
             val filepath = cwd.resolve("src/OrderService.kt")
 
             val error =
-                shouldThrow<InvalidSearchRequestException> {
-                  Factory.fileSystem()
-                      .invoke(SearchRequest(cwd = invalidCwd, filepaths = listOf(filepath)))
-                }
+                assertThatThrownBy {
+                      Factory.fileSystem()
+                          .invoke(SearchRequest(cwd = invalidCwd, filepaths = listOf(filepath)))
+                    }
+                    .isInstanceOf(InvalidSearchRequestException::class.java)
             if (scenario.kind == "missing") {
-              error.message.orEmpty() shouldContain invalidCwd.toString()
-              (error.cause is java.nio.file.NoSuchFileException) shouldBe true
+              error
+                  .hasMessageContaining(invalidCwd.toString())
+                  .hasCauseInstanceOf(java.nio.file.NoSuchFileException::class.java)
             }
           }
         }
@@ -789,9 +788,11 @@ class GuidelineSearchIntegrationTest :
                   else -> error("테스트 입력 종류가 올바르지 않습니다.")
                 }
 
-            shouldThrow<SourceReadException> {
-              Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
-            }
+            assertThatThrownBy {
+                  Factory.fileSystem()
+                      .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+                }
+                .isInstanceOf(SourceReadException::class.java)
           }
         }
 
@@ -805,13 +806,12 @@ class GuidelineSearchIntegrationTest :
             val filepath = writeSource(cwd, "src/OrderService.kt", "")
             Files.write(filepath, byteArrayOf(0xC3.toByte(), 0x28))
 
-            val exception =
-                shouldThrow<SourceReadException> {
+            assertThatThrownBy {
                   Factory.fileSystem()
                       .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
                 }
-
-            (exception.cause is java.nio.charset.CharacterCodingException) shouldBe true
+                .isInstanceOf(SourceReadException::class.java)
+                .hasCauseInstanceOf(java.nio.charset.CharacterCodingException::class.java)
           }
         }
       }
@@ -901,9 +901,11 @@ class GuidelineSearchIntegrationTest :
             scenario.secondGuideline?.let { writeGuideline(cwd, "zeta/guideline.yaml", it) }
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            shouldThrow<GuidelineLoadException> {
-              Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
-            }
+            assertThatThrownBy {
+                  Factory.fileSystem()
+                      .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+                }
+                .isInstanceOf(GuidelineLoadException::class.java)
           }
         }
 
@@ -912,9 +914,11 @@ class GuidelineSearchIntegrationTest :
             writeSource(cwd, ".agents/guides", "디렉터리 대신 파일")
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            shouldThrow<GuidelineLoadException> {
-              Factory.fileSystem().invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
-            }
+            assertThatThrownBy {
+                  Factory.fileSystem()
+                      .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+                }
+                .isInstanceOf(GuidelineLoadException::class.java)
           }
         }
 
@@ -925,13 +929,12 @@ class GuidelineSearchIntegrationTest :
             Files.write(guidelinePath, byteArrayOf(0xC3.toByte(), 0x28))
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            val exception =
-                shouldThrow<GuidelineLoadException> {
+            assertThatThrownBy {
                   Factory.fileSystem()
                       .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
                 }
-
-            (exception.cause is java.nio.charset.CharacterCodingException) shouldBe true
+                .isInstanceOf(GuidelineLoadException::class.java)
+                .hasCauseInstanceOf(java.nio.charset.CharacterCodingException::class.java)
           }
         }
 
@@ -944,13 +947,12 @@ class GuidelineSearchIntegrationTest :
             )
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
-            val exception =
-                shouldThrow<GuidelineLoadException> {
+            assertThatThrownBy {
                   Factory.fileSystem()
                       .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
                 }
-
-            (exception.cause is IllegalArgumentException) shouldBe true
+                .isInstanceOf(GuidelineLoadException::class.java)
+                .hasCauseInstanceOf(IllegalArgumentException::class.java)
           }
         }
       }
@@ -986,13 +988,15 @@ class GuidelineSearchIntegrationTest :
             val filepath = writeSource(cwd, "src/OrderService.kt", "class OrderService")
 
             val error =
-                shouldThrow<RepositoryIdentityUnavailableException> {
-                  Factory.fileSystem()
-                      .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
-                }
+                assertThatThrownBy {
+                      Factory.fileSystem()
+                          .invoke(SearchRequest(cwd = cwd, filepaths = listOf(filepath)))
+                    }
+                    .isInstanceOf(RepositoryIdentityUnavailableException::class.java)
             if (scenario.origin == null) {
-              error.message.orEmpty() shouldContain "origin"
-              (error.cause is IllegalArgumentException) shouldBe true
+              error
+                  .hasMessageContaining("origin")
+                  .hasCauseInstanceOf(IllegalArgumentException::class.java)
             }
           }
         }

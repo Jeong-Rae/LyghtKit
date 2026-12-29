@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.provision
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class ProvisionRequestTest :
     FeatureSpec({
@@ -20,7 +20,7 @@ class ProvisionRequestTest :
           suppliedFilepaths.clear()
           suppliedFilepaths.add(Path.of("/workspace/project/src/Other.kt"))
 
-          request.filepaths shouldBe listOf(Path.of("/workspace/project/src/Order.kt"))
+          assertThat(request.filepaths).containsExactly(Path.of("/workspace/project/src/Order.kt"))
         }
 
         scenario("요청의 파일 경로 목록을 외부에서 수정하면, 수정이 거부됩니다.") {
@@ -32,11 +32,14 @@ class ProvisionRequestTest :
                   filepaths = listOf(filepath),
               )
 
-          shouldThrow<UnsupportedOperationException> {
-            (request.filepaths as MutableList<Path>).add(Path.of("/workspace/project/src/Other.kt"))
-          }
+          assertThatThrownBy {
+                (request.filepaths as MutableList<Path>).add(
+                    Path.of("/workspace/project/src/Other.kt")
+                )
+              }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          request.filepaths shouldBe listOf(filepath)
+          assertThat(request.filepaths).containsExactly(filepath)
         }
       }
     })

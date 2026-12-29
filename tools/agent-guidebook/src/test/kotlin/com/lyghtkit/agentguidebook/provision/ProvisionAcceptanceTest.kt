@@ -3,8 +3,8 @@ package com.lyghtkit.agentguidebook.provision
 import com.lyghtkit.agentguidebook.domain.SourceFile
 import com.lyghtkit.agentguidebook.search.Factory
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
 import java.time.Clock
+import org.assertj.core.api.Assertions.assertThat
 
 class ProvisionAcceptanceTest :
     FeatureSpec({
@@ -17,12 +17,12 @@ class ProvisionAcceptanceTest :
               developer.writes("audit-rule", "Audit")
               create(project).use { driver ->
                 val agent = CodingAgent(project, driver, "session-a")
-                agent.review() shouldProvide listOf("service-rule")
-                agent.review() shouldProvide emptyList()
+                assertThat(agent.review()).containsExactly("service-rule")
+                assertThat(agent.review()).isEmpty()
                 developer.changesService("class OrderService : Audit")
-                agent.review() shouldProvide listOf("audit-rule")
-                CodingAgent(project, driver, "session-b").review() shouldProvide
-                    listOf("audit-rule", "service-rule")
+                assertThat(agent.review()).containsExactly("audit-rule")
+                assertThat(CodingAgent(project, driver, "session-b").review())
+                    .containsExactly("audit-rule", "service-rule")
               }
             }
           }
@@ -46,10 +46,6 @@ private class CodingAgent(
 ) {
   fun review() =
       driver.provide(ProvisionRequest(SessionId(session), project.cwd, listOf(project.sourceFile)))
-}
-
-private infix fun List<String>.shouldProvide(expected: List<String>) {
-  this shouldBe expected
 }
 
 internal fun interface ProvisionDriver : AutoCloseable {

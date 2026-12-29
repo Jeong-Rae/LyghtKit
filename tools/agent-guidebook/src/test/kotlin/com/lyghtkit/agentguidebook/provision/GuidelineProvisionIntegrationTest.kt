@@ -6,13 +6,8 @@ import com.lyghtkit.agentguidebook.provision.sqlite.SqliteRepository
 import com.lyghtkit.agentguidebook.provision.sqlite.TransactionInterceptor
 import com.lyghtkit.agentguidebook.search.GuidelineLoadException
 import com.lyghtkit.agentguidebook.search.InvalidSearchRequestException
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.nio.charset.StandardCharsets
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -25,6 +20,8 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Comparator
 import java.util.concurrent.TimeUnit
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class GuidelineProvisionIntegrationTest :
     FeatureSpec({
@@ -51,16 +48,16 @@ class GuidelineProvisionIntegrationTest :
                 provideGuidelinesUseCase(project.cwd, databasePath)
                     .invoke(request(project, "session-a"))
 
-            result.map { it.id.value } shouldContainExactly listOf("alpha-rule", "zeta-rule")
-            result.map { it.content } shouldContainExactly
-                listOf("앞쪽 경로의 지침입니다.\n", "뒤쪽 경로의 지침입니다.\n")
-            rows(databasePath, "session-a") shouldBe
-                listOf(
+            assertThat(result.map { it.id.value }).containsExactly("alpha-rule", "zeta-rule")
+            assertThat(result.map { it.content })
+                .containsExactly("앞쪽 경로의 지침입니다.\n", "뒤쪽 경로의 지침입니다.\n")
+            assertThat(rows(databasePath, "session-a"))
+                .containsExactly(
                     StoredProvision("session-a", "alpha-rule", FIXED_TIMESTAMP),
                     StoredProvision("session-a", "zeta-rule", FIXED_TIMESTAMP),
                 )
-            provisionSchema(databasePath) shouldBe
-                listOf(
+            assertThat(provisionSchema(databasePath))
+                .containsExactly(
                     SchemaColumn("session_id", 1),
                     SchemaColumn("guideline_id", 2),
                     SchemaColumn("provided_at", 0),
@@ -83,9 +80,9 @@ class GuidelineProvisionIntegrationTest :
 
             val afterRestart = restartedUseCase(request(project, "session-a"))
 
-            firstResult.map { it.id.value } shouldBe listOf("service-rule")
-            afterRestart shouldBe emptyList()
-            rows(databasePath, "session-a") shouldHaveSize 1
+            assertThat(firstResult.map { it.id.value }).containsExactly("service-rule")
+            assertThat(afterRestart).isEmpty()
+            assertThat(rows(databasePath, "session-a")).hasSize(1)
           }
         }
 
@@ -111,15 +108,16 @@ class GuidelineProvisionIntegrationTest :
             val additionalForFirst = useCase(request(project, "session-a"))
             val firstForSecond = useCase(request(project, "session-b"))
 
-            additionalForFirst.map { it.id.value } shouldBe listOf("zeta-rule")
-            firstForSecond.map { it.id.value } shouldBe listOf("alpha-rule", "zeta-rule")
-            rows(databasePath, "session-a") shouldBe
-                listOf(
+            assertThat(additionalForFirst.map { it.id.value }).containsExactly("zeta-rule")
+            assertThat(firstForSecond.map { it.id.value })
+                .containsExactly("alpha-rule", "zeta-rule")
+            assertThat(rows(databasePath, "session-a"))
+                .containsExactly(
                     StoredProvision("session-a", "alpha-rule", OLD_TIMESTAMP),
                     StoredProvision("session-a", "zeta-rule", FIXED_TIMESTAMP),
                 )
-            rows(databasePath, "session-b") shouldBe
-                listOf(
+            assertThat(rows(databasePath, "session-b"))
+                .containsExactly(
                     StoredProvision("session-b", "alpha-rule", FIXED_TIMESTAMP),
                     StoredProvision("session-b", "zeta-rule", FIXED_TIMESTAMP),
                 )
@@ -148,9 +146,9 @@ class GuidelineProvisionIntegrationTest :
 
             val repeated = useCase(request(project, "session-a"))
 
-            repeated shouldBe emptyList()
-            rows(databasePath, "session-a") shouldBe
-                listOf(StoredProvision("session-a", "stable-rule", FIXED_TIMESTAMP))
+            assertThat(repeated).isEmpty()
+            assertThat(rows(databasePath, "session-a"))
+                .containsExactly(StoredProvision("session-a", "stable-rule", FIXED_TIMESTAMP))
           }
         }
 
@@ -175,10 +173,10 @@ class GuidelineProvisionIntegrationTest :
 
             val afterFileChange = useCase(request(project, "session-a"))
 
-            first.map { it.id.value } shouldBe listOf("service-rule")
-            afterFileChange.map { it.id.value } shouldBe listOf("repository-rule")
-            rows(databasePath, "session-a").map { it.guidelineId } shouldBe
-                listOf("repository-rule", "service-rule")
+            assertThat(first.map { it.id.value }).containsExactly("service-rule")
+            assertThat(afterFileChange.map { it.id.value }).containsExactly("repository-rule")
+            assertThat(rows(databasePath, "session-a").map { it.guidelineId })
+                .containsExactly("repository-rule", "service-rule")
           }
         }
 
@@ -189,12 +187,12 @@ class GuidelineProvisionIntegrationTest :
             val useCase = provideGuidelinesUseCase(project.cwd, databasePath)
             val request = request(project, "session-a")
 
-            useCase(request) shouldBe emptyList()
+            assertThat(useCase(request)).isEmpty()
             writeRawGuideline(project.cwd, guidelinePath, "id: [\n")
-            useCase(request) shouldBe emptyList()
+            assertThat(useCase(request)).isEmpty()
 
             Files.writeString(project.sourceFile, "class OrderRepository")
-            shouldThrow<GuidelineLoadException> { useCase(request) }
+            assertThatThrownBy { useCase(request) }.isInstanceOf(GuidelineLoadException::class.java)
 
             writeGuideline(
                 project.cwd,
@@ -202,7 +200,7 @@ class GuidelineProvisionIntegrationTest :
                 id = "repository-rule",
                 pattern = "OrderRepository",
             )
-            useCase(request).map { it.id.value } shouldBe listOf("repository-rule")
+            assertThat(useCase(request).map { it.id.value }).containsExactly("repository-rule")
           }
         }
 
@@ -225,8 +223,8 @@ class GuidelineProvisionIntegrationTest :
 
             val result = useCase(ignoredSourceRequest)
 
-            result shouldBe emptyList()
-            rows(databasePath, "session-a") shouldBe emptyList()
+            assertThat(result).isEmpty()
+            assertThat(rows(databasePath, "session-a")).isEmpty()
           }
         }
       }
@@ -251,13 +249,12 @@ class GuidelineProvisionIntegrationTest :
                     filepaths = listOf(Path.of("relative/OrderService.kt")),
                 )
 
-            val failure =
-                shouldThrow<InvalidSearchRequestException> {
+            assertThatThrownBy {
                   provideGuidelinesUseCase(project.cwd, databasePath).invoke(invalidRequest)
                 }
-
-            failure.message.orEmpty() shouldContain "파일 경로"
-            rows(databasePath) shouldBe before
+                .isInstanceOf(InvalidSearchRequestException::class.java)
+                .hasMessageContaining("파일 경로")
+            assertThat(rows(databasePath)).isEqualTo(before)
           }
         }
 
@@ -269,12 +266,13 @@ class GuidelineProvisionIntegrationTest :
             insertProvision(databasePath, "session-a", "older-rule", OLD_TIMESTAMP)
             val before = rows(databasePath)
 
-            shouldThrow<GuidelineLoadException> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(GuidelineLoadException::class.java)
 
-            rows(databasePath) shouldBe before
+            assertThat(rows(databasePath)).isEqualTo(before)
           }
         }
 
@@ -289,11 +287,12 @@ class GuidelineProvisionIntegrationTest :
             val databasePath = project.cwd.resolve("history.sqlite")
             Files.writeString(databasePath, "SQLite 데이터베이스가 아닙니다.")
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            Files.readString(databasePath) shouldBe "SQLite 데이터베이스가 아닙니다."
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(Files.readString(databasePath)).isEqualTo("SQLite 데이터베이스가 아닙니다.")
           }
         }
 
@@ -311,11 +310,12 @@ class GuidelineProvisionIntegrationTest :
 
             val before = Files.readAllBytes(databasePath)
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            Files.readAllBytes(databasePath).toList() shouldBe before.toList()
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(Files.readAllBytes(databasePath)).isEqualTo(before)
           }
         }
 
@@ -351,11 +351,12 @@ class GuidelineProvisionIntegrationTest :
             )
             val before = rows(databasePath)
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            rows(databasePath) shouldBe before
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(rows(databasePath)).isEqualTo(before)
           }
         }
 
@@ -371,11 +372,12 @@ class GuidelineProvisionIntegrationTest :
             Files.writeString(parentFile, "파일입니다.")
             val databasePath = parentFile.resolve("history.sqlite")
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            Files.readString(parentFile) shouldBe "파일입니다."
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(Files.readString(parentFile)).isEqualTo("파일입니다.")
           }
         }
 
@@ -397,17 +399,18 @@ class GuidelineProvisionIntegrationTest :
             createProvisionTable(databasePath)
             createSecondInsertAbortTrigger(databasePath, "zeta-rule")
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            rows(databasePath) shouldBe emptyList()
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(rows(databasePath)).isEmpty()
             DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
               connection.createStatement().use { it.execute("DROP TRIGGER fail_second_provision") }
             }
             val retry = Factory.fileSystem(SqliteConfig(databasePath))
-            retry(request(project, "session-a")).map { it.id.value } shouldContainExactly
-                listOf("alpha-rule", "zeta-rule")
+            assertThat(retry(request(project, "session-a")).map { it.id.value })
+                .containsExactly("alpha-rule", "zeta-rule")
           }
         }
 
@@ -429,11 +432,12 @@ class GuidelineProvisionIntegrationTest :
             createProvisionTable(databasePath)
             createSecondInsertRollbackTrigger(databasePath, "zeta-rule")
 
-            shouldThrow<Exception> {
-              provideGuidelinesUseCase(project.cwd, databasePath)
-                  .invoke(request(project, "session-a"))
-            }
-            rows(databasePath) shouldBe emptyList()
+            assertThatThrownBy {
+                  provideGuidelinesUseCase(project.cwd, databasePath)
+                      .invoke(request(project, "session-a"))
+                }
+                .isInstanceOf(Exception::class.java)
+            assertThat(rows(databasePath)).isEmpty()
           }
         }
 
@@ -453,17 +457,18 @@ class GuidelineProvisionIntegrationTest :
             }
 
             try {
-              shouldThrow<Exception> {
-                provideGuidelinesUseCase(project.cwd, databasePath)
-                    .invoke(request(project, "session-a"))
-              }
+              assertThatThrownBy {
+                    provideGuidelinesUseCase(project.cwd, databasePath)
+                        .invoke(request(project, "session-a"))
+                  }
+                  .isInstanceOf(Exception::class.java)
             } finally {
               lockConnection.createStatement().use { statement ->
                 statement.execute("ROLLBACK")
               }
               lockConnection.close()
             }
-            rows(databasePath) shouldBe emptyList()
+            assertThat(rows(databasePath)).isEmpty()
           }
         }
 
@@ -481,23 +486,24 @@ class GuidelineProvisionIntegrationTest :
             reader.createStatement().use { statement ->
               statement.execute("BEGIN")
               statement.executeQuery("SELECT COUNT(*) FROM provision").use { resultSet ->
-                resultSet.next() shouldBe true
-                resultSet.getInt(1) shouldBe 0
+                assertThat(resultSet.next()).isTrue()
+                assertThat(resultSet.getInt(1)).isZero()
               }
             }
 
             try {
-              shouldThrow<Exception> {
-                provideGuidelinesUseCase(project.cwd, databasePath)
-                    .invoke(request(project, "session-a"))
-              }
+              assertThatThrownBy {
+                    provideGuidelinesUseCase(project.cwd, databasePath)
+                        .invoke(request(project, "session-a"))
+                  }
+                  .isInstanceOf(Exception::class.java)
             } finally {
               reader.createStatement().use { statement ->
                 statement.execute("ROLLBACK")
               }
               reader.close()
             }
-            rows(databasePath) shouldBe emptyList()
+            assertThat(rows(databasePath)).isEmpty()
           }
         }
 
@@ -518,13 +524,14 @@ class GuidelineProvisionIntegrationTest :
                 TransactionInterceptor(SqliteConfig(databasePath)).bind(::transactionProbe)
             val repository = SqliteRepository()
 
-            shouldThrow<IllegalArgumentException> {
-              transact {
-                repository.record(listOf(newProvision))
-                throw failure
-              }
-            }
-            rows(databasePath) shouldBe before
+            assertThatThrownBy {
+                  transact {
+                    repository.record(listOf(newProvision))
+                    throw failure
+                  }
+                }
+                .isInstanceOf(IllegalArgumentException::class.java)
+            assertThat(rows(databasePath)).isEqualTo(before)
           }
         }
       }
@@ -562,9 +569,9 @@ class GuidelineProvisionIntegrationTest :
                   )
               val databasePath = temporaryHome.resolve(".adaptive-guidebook/adaptive-guidebook.db")
 
-              firstOutput shouldBe "RESULT|service-rule"
-              secondOutput shouldBe "RESULT|"
-              rows(databasePath, "session-a") shouldHaveSize 1
+              assertThat(firstOutput).isEqualTo("RESULT|service-rule")
+              assertThat(secondOutput).isEqualTo("RESULT|")
+              assertThat(rows(databasePath, "session-a")).hasSize(1)
             } finally {
               deleteTree(temporaryHome)
             }
@@ -618,7 +625,7 @@ class GuidelineProvisionIntegrationTest :
               val outcomes = processes.mapIndexed { index, process ->
                 process.exitValue() to Files.readString(outputFiles[index])
               }
-              outcomes.all { (exitCode, _) -> exitCode in 0..1 } shouldBe true
+              assertThat(outcomes).allSatisfy { (code, _) -> assertThat(code).isBetween(0, 1) }
               val successfulResults =
                   outcomes
                       .filter { it.first == 0 }
@@ -629,15 +636,19 @@ class GuidelineProvisionIntegrationTest :
               val nonEmptyResults = successfulResults.filter { it == "RESULT|single-rule" }
               val failures = outcomes.filter { it.first == 1 }
 
-              nonEmptyResults shouldHaveSize 1
-              failures.all { (_, output) ->
-                isSqliteLockFailure(output) && "RESULT|" !in output
-              } shouldBe true
-              successfulResults.count { it == "RESULT|" } + failures.size shouldBe 1
-              rows(
-                  temporaryHome.resolve(".adaptive-guidebook/adaptive-guidebook.db"),
-                  "session-a",
-              ) shouldHaveSize 1
+              assertThat(nonEmptyResults).hasSize(1)
+              assertThat(failures).allSatisfy { (_, output) ->
+                assertThat(output).doesNotContain("RESULT|")
+                assertThat(isSqliteLockFailure(output)).describedAs("%s", output).isTrue()
+              }
+              assertThat(successfulResults.count { it == "RESULT|" } + failures.size).isEqualTo(1)
+              assertThat(
+                      rows(
+                          temporaryHome.resolve(".adaptive-guidebook/adaptive-guidebook.db"),
+                          "session-a",
+                      )
+                  )
+                  .hasSize(1)
             } finally {
               processes.forEach(::stopProbe)
               deleteTree(temporaryHome)
@@ -802,8 +813,8 @@ private fun createProvisionTable(databasePath: Path) {
   openDatabase(databasePath).use { connection ->
     connection.createStatement().use { statement ->
       statement.executeQuery("PRAGMA journal_mode = DELETE").use { resultSet ->
-        resultSet.next() shouldBe true
-        resultSet.getString(1) shouldBe "delete"
+        assertThat(resultSet.next()).isTrue()
+        assertThat(resultSet.getString(1)).isEqualTo("delete")
       }
       statement.execute(
           """
@@ -845,7 +856,7 @@ private fun insertProvision(
         statement.setString(1, sessionId)
         statement.setString(2, guidelineId)
         statement.setString(3, providedAt)
-        statement.executeUpdate() shouldBe 1
+        assertThat(statement.executeUpdate()).isEqualTo(1)
       }
 }
 
@@ -897,9 +908,12 @@ private fun corruptProvisionSchema(databasePath: Path) {
   openDatabase(databasePath).use { connection ->
     connection.createStatement().use { statement ->
       statement.execute("PRAGMA writable_schema = ON")
-      statement.executeUpdate(
-          "UPDATE sqlite_master SET sql = 'CREATE TABLE provision (malformed' WHERE name = 'provision'"
-      ) shouldBe 1
+      assertThat(
+              statement.executeUpdate(
+                  "UPDATE sqlite_master SET sql = 'CREATE TABLE provision (malformed' WHERE name = 'provision'"
+              )
+          )
+          .isEqualTo(1)
       statement.execute("PRAGMA writable_schema = OFF")
     }
   }
@@ -994,7 +1008,7 @@ private fun runProbe(userHome: Path, arguments: List<String>): String {
     val startedProcess = startProbe(userHome, arguments, outputFile)
     process = startedProcess
     waitForProbe(startedProcess)
-    startedProcess.exitValue() shouldBe 0
+    assertThat(startedProcess.exitValue()).isZero()
     return probeResult(outputFile)
   } finally {
     process?.let(::stopProbe)

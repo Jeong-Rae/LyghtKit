@@ -2,11 +2,11 @@ package com.lyghtkit.agentguidebook.provision
 
 import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
 import java.time.Instant
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class SessionTest :
     FeatureSpec({
@@ -21,9 +21,11 @@ class SessionTest :
 
           val notProvided = session.notProvided(guidelines)
 
-          notProvided shouldBe guidelines
-          notProvided.map { it.id } shouldBe listOf(GuidelineId("첫 번째"), GuidelineId("두 번째"))
-          notProvided.map { it.content } shouldBe listOf("첫 번째 지침 본문입니다.", "두 번째 지침 본문입니다.")
+          assertThat(notProvided).isEqualTo(guidelines)
+          assertThat(notProvided.map { it.id })
+              .containsExactly(GuidelineId("첫 번째"), GuidelineId("두 번째"))
+          assertThat(notProvided.map { it.content })
+              .containsExactly("첫 번째 지침 본문입니다.", "두 번째 지침 본문입니다.")
         }
 
         scenario("기존 ID와 새 ID가 함께 검색되면, 기존 ID만 제외하고 입력 순서를 보존합니다.") {
@@ -37,8 +39,9 @@ class SessionTest :
 
           val notProvided = session.notProvided(guidelines)
 
-          notProvided shouldBe listOf(guidelines[0], guidelines[2])
-          notProvided.map { it.content } shouldBe listOf("새 지침 본문입니다.", "다른 새 지침 본문입니다.")
+          assertThat(notProvided).containsExactly(guidelines[0], guidelines[2])
+          assertThat(notProvided.map { it.content })
+              .containsExactly("새 지침 본문입니다.", "다른 새 지침 본문입니다.")
         }
 
         scenario("조회 입력에 같은 Guideline ID가 반복되면, 첫 항목만 반환합니다.") {
@@ -51,7 +54,7 @@ class SessionTest :
 
           val notProvided = session.notProvided(guidelines)
 
-          notProvided shouldBe listOf(guidelines.first())
+          assertThat(notProvided).containsExactly(guidelines.first())
         }
 
         scenario("같은 이력을 반복 조회하면, 조회가 Session 상태를 바꾸지 않습니다.") {
@@ -65,9 +68,9 @@ class SessionTest :
           val firstResult = session.notProvided(guidelines)
           val secondResult = session.notProvided(guidelines)
 
-          firstResult shouldBe listOf(guidelines[1])
-          secondResult shouldBe firstResult
-          session.notProvided(guidelines) shouldBe firstResult
+          assertThat(firstResult).containsExactly(guidelines[1])
+          assertThat(secondResult).isEqualTo(firstResult)
+          assertThat(session.notProvided(guidelines)).isEqualTo(firstResult)
         }
 
         scenario("생성에 사용한 이력 목록을 변경하면, Session의 이력은 유지됩니다.") {
@@ -82,7 +85,7 @@ class SessionTest :
           suppliedHistory.clear()
           suppliedHistory.add(provision("새 지침", "2026-10-16T12:00:00Z"))
 
-          session.notProvided(guidelines) shouldBe listOf(guidelines[1])
+          assertThat(session.notProvided(guidelines)).containsExactly(guidelines[1])
         }
 
         scenario("조회 입력 목록을 전달하면, Session은 입력 컬렉션을 변경하지 않습니다.") {
@@ -96,7 +99,7 @@ class SessionTest :
 
           session.notProvided(suppliedGuidelines)
 
-          suppliedGuidelines shouldBe originalGuidelines
+          assertThat(suppliedGuidelines).isEqualTo(originalGuidelines)
         }
 
         scenario("같은 Guideline ID를 다른 Session에서 요청하면, 새 Session에서 제공할 수 있습니다.") {
@@ -116,8 +119,8 @@ class SessionTest :
           val secondSession = Session(secondSessionId, emptyList())
           val guideline = guideline("repository-rule", "저장소 추상화에 의존해야 합니다.")
 
-          firstSession.notProvided(listOf(guideline)) shouldBe emptyList()
-          secondSession.notProvided(listOf(guideline)) shouldBe listOf(guideline)
+          assertThat(firstSession.notProvided(listOf(guideline))).isEmpty()
+          assertThat(secondSession.notProvided(listOf(guideline))).containsExactly(guideline)
         }
       }
 
@@ -133,7 +136,7 @@ class SessionTest :
 
           session.record(provisions)
 
-          session.notProvided(guidelines) shouldBe listOf(guidelines[1])
+          assertThat(session.notProvided(guidelines)).containsExactly(guidelines[1])
         }
 
         scenario("기록에 사용한 입력 목록을 변경하면, Session의 이력은 유지됩니다.") {
@@ -149,7 +152,7 @@ class SessionTest :
           suppliedProvisions.clear()
           suppliedProvisions.add(provision("추가된 입력", "2026-10-16T12:00:00Z"))
 
-          session.notProvided(guidelines) shouldBe listOf(guidelines[1])
+          assertThat(session.notProvided(guidelines)).containsExactly(guidelines[1])
         }
 
         scenario("빈 기록을 추가하면, 기존 Session 이력을 유지합니다.") {
@@ -162,7 +165,7 @@ class SessionTest :
 
           session.record(emptyList())
 
-          session.notProvided(guidelines) shouldBe listOf(guidelines[1])
+          assertThat(session.notProvided(guidelines)).containsExactly(guidelines[1])
         }
 
         scenario("같은 Session과 Guideline ID의 기록은 시각이 달라도 중복입니다.") {
@@ -181,12 +184,13 @@ class SessionTest :
                   providedAt = Instant.parse("2026-10-19T12:00:00Z"),
               )
 
-          shouldThrow<IllegalStateException> {
-            session.record(listOf(laterProvision))
-          }
+          assertThatThrownBy { session.record(listOf(laterProvision)) }
+              .isInstanceOf(IllegalStateException::class.java)
 
-          session.notProvided(listOf(guideline("repository-rule", "저장소 추상화에 의존해야 합니다."))) shouldBe
-              emptyList()
+          assertThat(
+                  session.notProvided(listOf(guideline("repository-rule", "저장소 추상화에 의존해야 합니다.")))
+              )
+              .isEmpty()
         }
 
         withScenarios(
@@ -219,11 +223,10 @@ class SessionTest :
                   guideline("다른 Session 지침", "다른 Session 본문입니다."),
               )
 
-          shouldThrow<IllegalArgumentException> {
-            session.record(scenario.provisions)
-          }
+          assertThatThrownBy { session.record(scenario.provisions) }
+              .isInstanceOf(IllegalArgumentException::class.java)
 
-          session.notProvided(guidelines) shouldBe guidelines
+          assertThat(session.notProvided(guidelines)).isEqualTo(guidelines)
         }
 
         scenario("기존 ID와 새 ID가 섞인 기록에서 기존 ID가 있으면, 전체 명령을 거부합니다.") {
@@ -239,11 +242,10 @@ class SessionTest :
                   guideline("이미 제공", "이미 제공한 본문입니다."),
               )
 
-          shouldThrow<IllegalStateException> {
-            session.record(provisions)
-          }
+          assertThatThrownBy { session.record(provisions) }
+              .isInstanceOf(IllegalStateException::class.java)
 
-          session.notProvided(guidelines) shouldBe listOf(guidelines[0])
+          assertThat(session.notProvided(guidelines)).containsExactly(guidelines[0])
         }
       }
 
@@ -265,9 +267,8 @@ class SessionTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            session(history = scenario.history)
-          }
+          assertThatThrownBy { session(history = scenario.history) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
     })

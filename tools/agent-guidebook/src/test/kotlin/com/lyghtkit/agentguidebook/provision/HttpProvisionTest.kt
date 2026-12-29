@@ -4,7 +4,6 @@ import com.lyghtkit.agentguidebook.http.GuidelineOutput
 import com.lyghtkit.agentguidebook.http.localHttp
 import com.lyghtkit.agentguidebook.provision.sqlite.SqliteConfig
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -15,6 +14,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import org.assertj.core.api.Assertions.assertThat
 
 internal class HttpDriver(private val project: ProvisionProject) : ProvisionDriver {
   private val token = UUID.randomUUID().toString()
@@ -41,7 +41,7 @@ internal class HttpDriver(private val project: ProvisionProject) : ProvisionDriv
             request.filepaths.map { project.cwd.relativize(it).toString() },
         )
     val response = post("provide", Json.encodeToString(body))
-    response.statusCode() shouldBe 200
+    assertThat(response.statusCode()).isEqualTo(200)
     return Json.decodeFromString<List<GuidelineOutput>>(response.body()).map { it.id }
   }
 
@@ -61,12 +61,12 @@ class HttpProvisionTest :
             HttpDriver(project).use { http ->
               val input = ProvisionInput("retry", listOf("src/OrderService.kt"))
               val response = http.post("provide", Json.encodeToString(input))
-              response.statusCode() shouldBe 500
-              response.body().contains(project.cwd.toString()) shouldBe false
+              assertThat(response.statusCode()).isEqualTo(500)
+              assertThat(response.body()).doesNotContain(project.cwd.toString())
               writeGuideline(project.cwd, rule, "service-rule", "OrderService")
               val request =
                   ProvisionRequest(SessionId("retry"), project.cwd, listOf(project.sourceFile))
-              http.provide(request) shouldBe listOf("service-rule")
+              assertThat(http.provide(request)).containsExactly("service-rule")
             }
           }
         }
@@ -75,38 +75,42 @@ class HttpProvisionTest :
             writeGuideline(project.cwd, "rule/guideline.yaml", "service-rule", "OrderService")
             HttpDriver(project).use { http ->
               val response = http.post("search", """{"files":["src/OrderService.kt"]}""")
-              response.statusCode() shouldBe 200
-              Json.decodeFromString<List<GuidelineOutput>>(response.body()).single().id shouldBe
-                  "service-rule"
-              Files.exists(http.config.databasePath) shouldBe false
+              assertThat(response.statusCode()).isEqualTo(200)
+              assertThat(Json.decodeFromString<List<GuidelineOutput>>(response.body()).single().id)
+                  .isEqualTo("service-rule")
+              assertThat(http.config.databasePath).doesNotExist()
               val request =
                   ProvisionRequest(SessionId("session-a"), project.cwd, listOf(project.sourceFile))
               val pool = Executors.newFixedThreadPool(2)
               try {
                 val calls = List(2) { pool.submit<List<String>> { http.provide(request) } }
-                calls.flatMap { it.get() } shouldBe listOf("service-rule")
+                assertThat(calls.flatMap { it.get() }).containsExactly("service-rule")
               } finally {
                 pool.shutdownNow()
               }
-              Factory.fileSystem(http.config)(request) shouldBe emptyList()
+              assertThat(Factory.fileSystem(http.config)(request)).isEmpty()
             }
           }
         }
         scenario("인증 실패, 잘못된 JSON, 외부 경로와 심볼릭 링크를 거부한다") {
           withProvisionProject { project ->
             HttpDriver(project).use { http ->
-              http.post("search", "{}", "wrong").statusCode() shouldBe 401
-              http.post("search", "{").statusCode() shouldBe 400
+              assertThat(http.post("search", "{}", "wrong").statusCode()).isEqualTo(401)
+              assertThat(http.post("search", "{").statusCode()).isEqualTo(400)
               Files.createSymbolicLink(project.cwd.resolve("alias.kt"), project.sourceFile)
               for (file in
                   listOf("/etc/hosts", "../file.kt", ".git/config", "alias.kt", "missing.kt")) {
-                http
-                    .post("provide", Json.encodeToString(ProvisionInput("a", listOf(file))))
-                    .statusCode() shouldBe 400
+                assertThat(
+                        http
+                            .post("provide", Json.encodeToString(ProvisionInput("a", listOf(file))))
+                            .statusCode()
+                    )
+                    .isEqualTo(400)
               }
               Files.createSymbolicLink(project.cwd.resolve(".agent"), project.cwd.parent)
-              http.post("search", """{"files":["src/OrderService.kt"]}""").statusCode() shouldBe 400
-              Files.exists(http.config.databasePath) shouldBe false
+              assertThat(http.post("search", """{"files":["src/OrderService.kt"]}""").statusCode())
+                  .isEqualTo(400)
+              assertThat(http.config.databasePath).doesNotExist()
             }
           }
         }

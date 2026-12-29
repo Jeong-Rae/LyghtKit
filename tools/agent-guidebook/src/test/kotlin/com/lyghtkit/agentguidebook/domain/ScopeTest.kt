@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.domain
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class ScopeTest :
     FeatureSpec({
@@ -101,7 +101,7 @@ class ScopeTest :
 
           val matches = scope.matches(scenario.context)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
       }
 
@@ -139,7 +139,7 @@ class ScopeTest :
 
           val matches = scope.matches(context)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
       }
 
@@ -187,7 +187,7 @@ class ScopeTest :
 
           val matches = scope.matches(context)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
       }
 
@@ -217,7 +217,7 @@ class ScopeTest :
 
           val matches = scope.matches(context)
 
-          matches shouldBe false
+          assertThat(matches).isFalse()
         }
       }
 
@@ -270,9 +270,8 @@ class ScopeTest :
           val repositories = scenario.repositories
           val languages = scenario.languages
 
-          shouldThrow<IllegalArgumentException> {
-            Scope(repositories, languages)
-          }
+          assertThatThrownBy { Scope(repositories, languages) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -289,7 +288,7 @@ class ScopeTest :
 
           suppliedRepositories.clear()
 
-          scope.matches(context) shouldBe true
+          assertThat(scope.matches(context)).isTrue()
         }
 
         scenario("생성에 사용한 언어 목록을 비우면, 범위에 저장된 조건은 유지됩니다.") {
@@ -304,25 +303,25 @@ class ScopeTest :
 
           suppliedLanguages.clear()
 
-          scope.matches(context) shouldBe true
+          assertThat(scope.matches(context)).isTrue()
         }
 
         scenario("공개된 저장소 목록에 값을 추가하면, 수정이 거부됩니다.") {
           val scope = Scope(listOf("acme/backend-order"), listOf("kotlin"))
 
-          shouldThrow<UnsupportedOperationException> {
-            (scope.repositories as MutableList).add("*")
-          }
+          assertThatThrownBy { (scope.repositories as MutableList).add("*") }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          scope.repositories shouldBe listOf("acme/backend-order")
+          assertThat(scope.repositories).containsExactly("acme/backend-order")
         }
 
         scenario("공개된 언어 목록에 값을 추가하면, 수정이 거부됩니다.") {
           val scope = Scope(listOf("acme/backend-order"), listOf("kotlin"))
 
-          shouldThrow<UnsupportedOperationException> { (scope.languages as MutableList).add("*") }
+          assertThatThrownBy { (scope.languages as MutableList).add("*") }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          scope.languages shouldBe listOf("kotlin")
+          assertThat(scope.languages).containsExactly("kotlin")
         }
       }
     })

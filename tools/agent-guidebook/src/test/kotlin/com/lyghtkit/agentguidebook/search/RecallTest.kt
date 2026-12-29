@@ -2,11 +2,9 @@ package com.lyghtkit.agentguidebook.search
 
 import com.lyghtkit.agentguidebook.search.filesystem.GuidelineReader
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotContain
-import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
 
 class RecallTest :
     FeatureSpec({
@@ -35,7 +33,7 @@ class RecallTest :
                     cases.any { it.mustMatch.isNotEmpty() } &&
                         cases.any { it.mustNotMatch.isNotEmpty() }
                   }
-          covered.keys shouldBe active
+          assertThat(covered.keys).containsExactlyInAnyOrderElementsOf(active)
         }
       }
       val reviews = mutableMapOf<Triple<String, String, Path>, List<String>>()
@@ -55,7 +53,8 @@ class RecallTest :
                         CodingAgent(project, driver).review(change)
                       }
                     }
-                if (expected) received shouldContain id else received shouldNotContain id
+                if (expected) assertThat(received).contains(id)
+                else assertThat(received).doesNotContain(id)
               }
             }
           }

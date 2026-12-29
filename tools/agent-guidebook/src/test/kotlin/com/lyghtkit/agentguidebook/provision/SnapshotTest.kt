@@ -2,13 +2,13 @@ package com.lyghtkit.agentguidebook.provision
 
 import com.lyghtkit.agentguidebook.provision.sqlite.SqliteConfig
 import com.lyghtkit.agentguidebook.snapshot.*
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.sql.DriverManager
 import kotlinx.serialization.json.Json
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class SnapshotTest :
     FeatureSpec({
@@ -36,18 +36,18 @@ class SnapshotTest :
             val original = "/*😀*/ class OrderService { val x = OrderService() }"
             Files.writeString(p.sourceFile, original)
             approve()
-            service(request).size shouldBe 1
-            service(request).size shouldBe 0
+            assertThat(service(request)).hasSize(1)
+            assertThat(service(request)).isEmpty()
             Files.writeString(p.sourceFile, original + "\n")
             approve()
-            service(request).size shouldBe 0
-            service(ProvisionRequest(SessionId("second"), p.cwd, listOf(p.sourceFile)))
-                .size shouldBe 1
+            assertThat(service(request)).isEmpty()
+            assertThat(service(ProvisionRequest(SessionId("second"), p.cwd, listOf(p.sourceFile))))
+                .hasSize(1)
             Files.writeString(p.sourceFile, "class OrderService // unapproved")
-            service(ProvisionRequest(SessionId("third"), p.cwd, listOf(p.sourceFile))).size shouldBe
-                1
+            assertThat(service(ProvisionRequest(SessionId("third"), p.cwd, listOf(p.sourceFile))))
+                .hasSize(1)
             Files.writeString(p.sourceFile, "class OrderService // api_key=example")
-            approval(p.cwd, listOf("src/OrderService.kt")).cases.size shouldBe 0
+            assertThat(approval(p.cwd, listOf("src/OrderService.kt")).cases).isEmpty()
             Files.delete(p.sourceFile)
             Files.delete(p.cwd.resolve(".agents/guides/rule/content.md"))
             Files.delete(p.cwd.resolve(".agents/guides/rule/guideline.yaml"))
@@ -57,24 +57,25 @@ class SnapshotTest :
                   val stored = mutableSetOf<String>()
                   while (rows.next()) {
                     val payload = rows.getString("payload")
-                    digest(payload) shouldBe rows.getString("snapshot_id")
+                    assertThat(digest(payload)).isEqualTo(rows.getString("snapshot_id"))
                     val snapshot = Json.decodeFromString<Snapshot>(payload)
                     stored.add(snapshot.source)
-                    snapshot.source.substring(snapshot.start, snapshot.endExclusive) shouldBe
-                        "OrderService"
-                    snapshot.start shouldBe snapshot.source.indexOf("OrderService")
-                    snapshot.rule.pattern shouldBe "OrderService"
-                    snapshot.repository shouldBe "acme/backend-order"
-                    snapshot.rule.content.trim() shouldBe "서비스 규칙입니다."
+                    assertThat(snapshot.source.substring(snapshot.start, snapshot.endExclusive))
+                        .isEqualTo("OrderService")
+                    assertThat(snapshot.start).isEqualTo(snapshot.source.indexOf("OrderService"))
+                    assertThat(snapshot.rule.pattern).isEqualTo("OrderService")
+                    assertThat(snapshot.repository).isEqualTo("acme/backend-order")
+                    assertThat(snapshot.rule.content.trim()).isEqualTo("서비스 규칙입니다.")
                   }
-                  stored shouldBe setOf(original, original + "\n")
+                  assertThat(stored).containsExactlyInAnyOrder(original, original + "\n")
                 }
                 s.executeQuery("SELECT * FROM guide_observation ORDER BY sequence").use { rows ->
                   val events = mutableListOf<Pair<Boolean, Boolean>>()
                   while (rows.next()) events.add(
                       rows.getBoolean("matched") to rows.getBoolean("provided")
                   )
-                  events shouldBe listOf(true to true, false to false, true to false, true to true)
+                  assertThat(events)
+                      .containsExactly(true to true, false to false, true to false, true to true)
                 }
               }
             }
@@ -101,9 +102,9 @@ class SnapshotTest :
             sql(
                 "CREATE TRIGGER stop_event BEFORE INSERT ON guide_observation BEGIN SELECT RAISE(ABORT,'fail'); END"
             )
-            shouldThrow<Exception> { service(request("retry")) }
+            assertThatThrownBy { service(request("retry")) }.isInstanceOf(Exception::class.java)
             sql("DROP TRIGGER stop_event")
-            service(request("retry")).size shouldBe 1
+            assertThat(service(request("retry"))).hasSize(1)
           }
         }
       }

@@ -3,11 +3,10 @@ package com.lyghtkit.agentguidebook.provision.codex
 import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.assertj.core.api.Assertions.assertThat
 
 class PostToolUseOutputAdapterTest :
     FeatureSpec({
@@ -27,19 +26,21 @@ class PostToolUseOutputAdapterTest :
                   ),
               )
 
-          val response = adapter.render(guidelines).shouldNotBeNull()
+          val response = checkNotNull(adapter.render(guidelines))
           val root = Json.parseToJsonElement(response).jsonObject
           val hookSpecificOutput = root.getValue("hookSpecificOutput").jsonObject
 
-          root.keys shouldBe setOf("hookSpecificOutput")
-          hookSpecificOutput.keys shouldBe setOf("hookEventName", "additionalContext")
-          hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content shouldBe "PostToolUse"
-          hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content shouldBe
-              "[first-rule]\n첫 번째 지침 본문입니다.\n\n[second-rule]\n두 번째 지침 본문입니다."
+          assertThat(root.keys).containsExactlyInAnyOrder("hookSpecificOutput")
+          assertThat(hookSpecificOutput.keys)
+              .containsExactlyInAnyOrder("hookEventName", "additionalContext")
+          assertThat(hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content)
+              .isEqualTo("PostToolUse")
+          assertThat(hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content)
+              .isEqualTo("[first-rule]\n첫 번째 지침 본문입니다.\n\n[second-rule]\n두 번째 지침 본문입니다.")
         }
 
         scenario("지침 목록이 비어 있으면, 응답을 만들지 않습니다.") {
-          adapter.render(emptyList()) shouldBe null
+          assertThat(adapter.render(emptyList())).isNull()
         }
 
         scenario("Context에 한글과 따옴표, 역슬래시, 줄바꿈이 있으면, JSON roundtrip 뒤 원문을 보존합니다.") {
@@ -50,13 +51,13 @@ class PostToolUseOutputAdapterTest :
                   content = content,
               )
 
-          val response = adapter.render(listOf(guideline)).shouldNotBeNull()
+          val response = checkNotNull(adapter.render(listOf(guideline)))
           val root = Json.parseToJsonElement(response).jsonObject
           val hookSpecificOutput = root.getValue("hookSpecificOutput").jsonObject
           val additionalContext =
               hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content
 
-          additionalContext shouldBe "[special-rule]\n$content"
+          assertThat(additionalContext).isEqualTo("[special-rule]\n$content")
         }
       }
     })

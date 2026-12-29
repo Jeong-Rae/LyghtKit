@@ -4,16 +4,15 @@ import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.provision.Provision
 import com.lyghtkit.agentguidebook.provision.SessionId
 import com.lyghtkit.agentguidebook.provision.transactionProbe
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import java.sql.SQLException
 import java.time.Instant
 import java.util.Comparator
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class TransactionInterceptorIntegrationTest :
     FeatureSpec({
@@ -21,10 +20,9 @@ class TransactionInterceptorIntegrationTest :
         scenario("어노테이션이 없는 함수는 DB를 열기 전에 거부합니다.") {
           withTemporaryDirectory { directory ->
             val config = SqliteConfig(directory.resolve("history.sqlite"))
-            shouldThrow<IllegalArgumentException> {
-              TransactionInterceptor(config).bind(::provision)
-            }
-            Files.exists(config.databasePath) shouldBe false
+            assertThatThrownBy { TransactionInterceptor(config).bind(::provision) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+            assertThat(config.databasePath).doesNotExist()
           }
         }
 
@@ -33,7 +31,8 @@ class TransactionInterceptorIntegrationTest :
             val config = SqliteConfig(directory.resolve("history.sqlite"))
             val transact = TransactionInterceptor(config).bind(::transactionProbe)
             transact {
-              shouldThrow<IllegalStateException> { transact { throw AssertionError("중첩 실행") } }
+              assertThatThrownBy { transact { throw AssertionError("중첩 실행") } }
+                  .isInstanceOf(IllegalStateException::class.java)
             }
           }
         }
@@ -47,20 +46,21 @@ class TransactionInterceptorIntegrationTest :
             val sessionId = SessionId("session-a")
             val written = provision("fresh-schema-rule")
 
-            shouldThrow<IllegalStateException> {
-              transact {
-                repository.provisions(sessionId) shouldBe emptyList()
-                repository.record(listOf(written))
-                repository.provisions(sessionId).map { it.guidelineId.value } shouldBe
-                    listOf("fresh-schema-rule")
-                error("callback을 실패시켜 기록을 rollback합니다.")
-              }
-            }
+            assertThatThrownBy {
+                  transact {
+                    assertThat(repository.provisions(sessionId)).isEmpty()
+                    repository.record(listOf(written))
+                    assertThat(repository.provisions(sessionId).map { it.guidelineId.value })
+                        .containsExactly("fresh-schema-rule")
+                    error("callback을 실패시켜 기록을 rollback합니다.")
+                  }
+                }
+                .isInstanceOf(IllegalStateException::class.java)
 
-            Files.exists(databasePath) shouldBe true
-            provisionCount(databasePath) shouldBe 0
-            provisionColumns(databasePath) shouldContainExactly
-                listOf("session_id", "guideline_id", "provided_at")
+            assertThat(databasePath).exists()
+            assertThat(provisionCount(databasePath)).isZero()
+            assertThat(provisionColumns(databasePath))
+                .containsExactly("session_id", "guideline_id", "provided_at")
           }
         }
 
@@ -72,16 +72,17 @@ class TransactionInterceptorIntegrationTest :
             val repository = SqliteRepository()
             var callbackAttempts = 0
 
-            shouldThrow<SQLException> {
-              transact {
-                callbackAttempts += 1
-                repository.record(listOf(provision("before-sql-failure")))
-                throw SQLException("callback SQL 오류", "SQLITE_CONSTRAINT", 19)
-              }
-            }
+            assertThatThrownBy {
+                  transact {
+                    callbackAttempts += 1
+                    repository.record(listOf(provision("before-sql-failure")))
+                    throw SQLException("callback SQL 오류", "SQLITE_CONSTRAINT", 19)
+                  }
+                }
+                .isInstanceOf(SQLException::class.java)
 
-            callbackAttempts shouldBe 1
-            provisionCount(databasePath) shouldBe 0
+            assertThat(callbackAttempts).isEqualTo(1)
+            assertThat(provisionCount(databasePath)).isZero()
           }
         }
       }
@@ -98,7 +99,7 @@ private fun provisionCount(databasePath: Path): Int =
     DriverManager.getConnection("jdbc:sqlite:$databasePath").use { connection ->
       connection.createStatement().use { statement ->
         statement.executeQuery("SELECT COUNT(*) FROM provision").use { resultSet ->
-          resultSet.next() shouldBe true
+          assertThat(resultSet.next()).isTrue()
           resultSet.getInt(1)
         }
       }

@@ -5,12 +5,11 @@ import com.lyghtkit.agentguidebook.domain.GuidelineEvent
 import com.lyghtkit.agentguidebook.domain.Language
 import com.lyghtkit.agentguidebook.domain.RepositoryIdentity
 import com.lyghtkit.agentguidebook.search.filesystem.GuidelineReader
-import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
 import java.nio.file.Files
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
 
 class JavaGuidelineMatchTest :
     FeatureSpec({
@@ -260,17 +259,15 @@ class JavaGuidelineMatchTest :
 
       feature("Java 지침 검색 재현율") {
         scenario("모든 Java 지침에 하나의 정규식과 관련 구문 검증 사례가 있습니다.") {
-          javaGuidelines.map { it.id.value }.toSet() shouldBe scenarios.keys
-          javaGuidelines.all { it.match.patterns.size == 1 } shouldBe true
+          assertThat(javaGuidelines.map { it.id.value }.toSet()).isEqualTo(scenarios.keys)
+          assertThat(javaGuidelines).allSatisfy { assertThat(it.match.patterns).hasSize(1) }
         }
 
         withScenarios(nameFn = { it.key }, scenarios.entries.toList()) { (id, snippets) ->
           val guideline = javaGuidelines.single { it.id.value == id }
 
           snippets.forEach { snippet ->
-            withClue("$id: $snippet") {
-              guideline.matches(snippet) shouldBe true
-            }
+            assertThat(guideline.matches(snippet)).describedAs("%s", "$id: $snippet").isTrue()
           }
         }
 
@@ -285,11 +282,14 @@ class JavaGuidelineMatchTest :
                   GuidelineEvent("file_changed"),
               )
 
-          guideline.isApplicable(context) shouldBe true
-          guideline.isApplicable(
-              context.copy(repository = RepositoryIdentity("Jeong-Rae", "LyghtKit"))
-          ) shouldBe false
-          guideline.isApplicable(context.copy(language = Language("kotlin"))) shouldBe false
+          assertThat(guideline.isApplicable(context)).isTrue()
+          assertThat(
+                  guideline.isApplicable(
+                      context.copy(repository = RepositoryIdentity("Jeong-Rae", "LyghtKit"))
+                  )
+              )
+              .isFalse()
+          assertThat(guideline.isApplicable(context.copy(language = Language("kotlin")))).isFalse()
         }
 
         scenario("JPA와 Spring 지침은 모든 저장소의 Java 파일 변경에 적용합니다.") {
@@ -310,7 +310,7 @@ class JavaGuidelineMatchTest :
                   "define-transaction-boundaries-java",
               )
           val guidelines = javaGuidelines.filter { it.id.value in ids }
-          guidelines.map { it.id.value }.toSet() shouldBe ids
+          assertThat(guidelines.map { it.id.value }.toSet()).isEqualTo(ids)
           val repositories =
               listOf(
                   RepositoryIdentity("Jeong-Rae", "MasterServer"),
@@ -319,16 +319,20 @@ class JavaGuidelineMatchTest :
               )
 
           guidelines.forEach { guideline ->
-            guideline.scope.repositories shouldBe listOf("*")
+            assertThat(guideline.scope.repositories).containsExactly("*")
             repositories.forEach { repository ->
               val context =
                   ApplicabilityContext(repository, Language("java"), GuidelineEvent("file_changed"))
-              withClue("${guideline.id.value}: $repository") {
-                guideline.isApplicable(context) shouldBe true
-                guideline.isApplicable(context.copy(language = Language("kotlin"))) shouldBe false
-                guideline.isApplicable(context.copy(event = GuidelineEvent("other_event"))) shouldBe
-                    false
-              }
+              val details = "${guideline.id.value}: $repository"
+              assertThat(guideline.isApplicable(context)).describedAs("%s", details).isTrue()
+              assertThat(guideline.isApplicable(context.copy(language = Language("kotlin"))))
+                  .describedAs("%s", details)
+                  .isFalse()
+              assertThat(
+                      guideline.isApplicable(context.copy(event = GuidelineEvent("other_event")))
+                  )
+                  .describedAs("%s", details)
+                  .isFalse()
             }
           }
         }
@@ -352,22 +356,18 @@ class JavaGuidelineMatchTest :
               )
           unrelated.forEach { (id, snippet) ->
             val guideline = javaGuidelines.single { it.id.value == id }
-            withClue("$id: $snippet") {
-              guideline.matches(snippet) shouldBe false
-            }
+            assertThat(guideline.matches(snippet)).describedAs("%s", "$id: $snippet").isFalse()
           }
         }
 
         scenario("모든 Java Do Not 예제는 해당 지침을 검색합니다.") {
           javaGuidelines.forEach { guideline ->
             val examples = doNotExamples(guideline.content)
-            withClue(guideline.id.value) {
-              examples.isNotEmpty() shouldBe true
-            }
+            assertThat(examples).describedAs("%s", guideline.id.value).isNotEmpty()
             examples.forEach { example ->
-              withClue("${guideline.id.value}: $example") {
-                guideline.matches(example) shouldBe true
-              }
+              assertThat(guideline.matches(example))
+                  .describedAs("%s", "${guideline.id.value}: $example")
+                  .isTrue()
             }
           }
         }

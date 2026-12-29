@@ -2,14 +2,13 @@ package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.shouldBe
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets.UTF_8
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class HookOutputTest :
     FeatureSpec({
@@ -23,13 +22,13 @@ class HookOutputTest :
 
           HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(guidelines)
 
-          stdout.bytes.toList() shouldBe expected.toList()
-          stdout.flushCount shouldBe 1
-          stdout.flushSnapshots.map { it.toList() } shouldBe listOf(expected.toList())
-          stderr.writeCount shouldBe 0
-          stderr.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThat(stdout.bytes).isEqualTo(expected)
+          assertThat(stdout.flushCount).isEqualTo(1)
+          assertThat(stdout.flushSnapshots).singleElement().isEqualTo(expected)
+          assertThat(stderr.writeCount).isZero()
+          assertThat(stderr.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
 
         scenario("렌더링 결과가 null이면 두 스트림에 쓰거나 flush하지 않고 닫지 않습니다.") {
@@ -38,12 +37,12 @@ class HookOutputTest :
 
           HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(emptyList())
 
-          stdout.writeCount shouldBe 0
-          stdout.flushCount shouldBe 0
-          stderr.writeCount shouldBe 0
-          stderr.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThat(stdout.writeCount).isZero()
+          assertThat(stdout.flushCount).isZero()
+          assertThat(stderr.writeCount).isZero()
+          assertThat(stderr.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
 
         scenario("stdout 쓰기 IOException이 전파되고 stderr로 우회하지 않습니다.") {
@@ -51,13 +50,14 @@ class HookOutputTest :
           val stdout = PortFailingWriteOutputStream(failure)
           val stderr = PortTrackingOutputStream()
 
-          shouldThrow<IOException> {
-            HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(sampleGuidelines)
-          }
-          stderr.writeCount shouldBe 0
-          stderr.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThatThrownBy {
+                HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(sampleGuidelines)
+              }
+              .isInstanceOf(IOException::class.java)
+          assertThat(stderr.writeCount).isZero()
+          assertThat(stderr.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
 
         scenario("stdout flush IOException이 전파되고 stderr로 우회하지 않습니다.") {
@@ -67,15 +67,16 @@ class HookOutputTest :
           val expected =
               checkNotNull(PostToolUseOutputAdapter().render(sampleGuidelines)).toByteArray(UTF_8)
 
-          shouldThrow<IOException> {
-            HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(sampleGuidelines)
-          }
-          stdout.bytes.toList() shouldBe expected.toList()
-          stdout.flushSnapshots.map { it.toList() } shouldBe listOf(expected.toList())
-          stderr.writeCount shouldBe 0
-          stderr.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThatThrownBy {
+                HookOutput(stdout, stderr, PostToolUseOutputAdapter()).present(sampleGuidelines)
+              }
+              .isInstanceOf(IOException::class.java)
+          assertThat(stdout.bytes).isEqualTo(expected)
+          assertThat(stdout.flushSnapshots).singleElement().isEqualTo(expected)
+          assertThat(stderr.writeCount).isZero()
+          assertThat(stderr.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
 
         scenario("diagnose는 UTF-8 메시지와 한 줄바꿈을 stderr에만 쓰고 flush합니다.") {
@@ -86,13 +87,13 @@ class HookOutputTest :
 
           HookOutput(stdout, stderr, PostToolUseOutputAdapter()).diagnose(message)
 
-          stderr.bytes.toList() shouldBe expected.toList()
-          stderr.flushCount shouldBe 1
-          stderr.flushSnapshots.map { it.toList() } shouldBe listOf(expected.toList())
-          stdout.writeCount shouldBe 0
-          stdout.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThat(stderr.bytes).isEqualTo(expected)
+          assertThat(stderr.flushCount).isEqualTo(1)
+          assertThat(stderr.flushSnapshots).singleElement().isEqualTo(expected)
+          assertThat(stdout.writeCount).isZero()
+          assertThat(stdout.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
 
         scenario("stderr 쓰기 IOException은 내부 처리하고 Error는 전파하며 stdout을 건드리지 않습니다.") {
@@ -102,25 +103,20 @@ class HookOutputTest :
 
           HookOutput(stdout, stderr, PostToolUseOutputAdapter()).diagnose("진단")
 
-          stderr.writeCount shouldBeGreaterThan 0
-          stderr.flushCount shouldBe 0
-          stdout.writeCount shouldBe 0
-          stdout.flushCount shouldBe 0
+          assertThat(stderr.writeCount).isPositive()
+          assertThat(stderr.flushCount).isZero()
+          assertThat(stdout.writeCount).isZero()
+          assertThat(stdout.flushCount).isZero()
 
           val error = AssertionError("stderr Error")
           val errorOutput = PortFailingWriteErrorOutputStream(error)
-          val propagated =
-              try {
+          assertThatThrownBy {
                 HookOutput(stdout, errorOutput, PostToolUseOutputAdapter()).diagnose("진단")
-                null
-              } catch (failure: AssertionError) {
-                failure
               }
-
-          propagated shouldBe error
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
-          errorOutput.closed shouldBe false
+              .isSameAs(error)
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
+          assertThat(errorOutput.closed).isFalse()
         }
 
         scenario("stderr flush IOException은 내부 처리하고 stdout으로 우회하지 않으며 스트림을 닫지 않습니다.") {
@@ -131,13 +127,13 @@ class HookOutputTest :
 
           HookOutput(stdout, stderr, PostToolUseOutputAdapter()).diagnose(message)
 
-          stderr.bytes.toList() shouldBe expected.toList()
-          stderr.flushCount shouldBe 1
-          stderr.flushSnapshots.map { it.toList() } shouldBe listOf(expected.toList())
-          stdout.writeCount shouldBe 0
-          stdout.flushCount shouldBe 0
-          stdout.closed shouldBe false
-          stderr.closed shouldBe false
+          assertThat(stderr.bytes).isEqualTo(expected)
+          assertThat(stderr.flushCount).isEqualTo(1)
+          assertThat(stderr.flushSnapshots).singleElement().isEqualTo(expected)
+          assertThat(stdout.writeCount).isZero()
+          assertThat(stdout.flushCount).isZero()
+          assertThat(stdout.closed).isFalse()
+          assertThat(stderr.closed).isFalse()
         }
       }
     })

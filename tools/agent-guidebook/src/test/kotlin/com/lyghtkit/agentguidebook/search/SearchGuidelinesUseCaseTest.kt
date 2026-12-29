@@ -9,12 +9,11 @@ import com.lyghtkit.agentguidebook.domain.MatchedGuideline
 import com.lyghtkit.agentguidebook.domain.RepositoryIdentity
 import com.lyghtkit.agentguidebook.domain.Scope
 import com.lyghtkit.agentguidebook.domain.SourceFile
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.nio.file.Path
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class SearchGuidelinesUseCaseTest :
     FeatureSpec({
@@ -71,7 +70,7 @@ class SearchGuidelinesUseCaseTest :
 
           val matches = useCase(request)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
       }
 
@@ -94,7 +93,7 @@ class SearchGuidelinesUseCaseTest :
 
           val matches = useCase(request)
 
-          matches shouldBe emptyList()
+          assertThat(matches).isEmpty()
         }
 
         scenario("지침 후보가 없으면, 저장소 origin 없이 빈 결과를 반환합니다.") {
@@ -117,7 +116,7 @@ class SearchGuidelinesUseCaseTest :
 
           val matches = useCase(request)
 
-          matches shouldBe emptyList()
+          assertThat(matches).isEmpty()
         }
       }
 
@@ -139,7 +138,7 @@ class SearchGuidelinesUseCaseTest :
           val useCase = SearchGuidelinesUseCase(inputReader)
           val request = SearchRequest(cwd = cwd, filepaths = listOf(missingSourcePath))
 
-          shouldThrow<SourceReadException> { useCase(request) }
+          assertThatThrownBy { useCase(request) }.isInstanceOf(SourceReadException::class.java)
         }
 
         scenario("읽기 경계에서 소스 원인이 있는 오류를 받으면, 원인이 보존됩니다.") {
@@ -161,9 +160,9 @@ class SearchGuidelinesUseCaseTest :
           val useCase = SearchGuidelinesUseCase(inputReader)
           val request = SearchRequest(cwd = cwd, filepaths = listOf(sourcePath))
 
-          val exception = shouldThrow<SourceReadException> { useCase(request) }
-
-          exception.cause shouldBe cause
+          assertThatThrownBy { useCase(request) }
+              .isInstanceOf(SourceReadException::class.java)
+              .hasCause(cause)
         }
       }
 
@@ -192,9 +191,9 @@ class SearchGuidelinesUseCaseTest :
                   filepaths = listOf(scenario.filepath),
               )
 
-          val exception = shouldThrow<InvalidSearchRequestException> { useCase(request) }
-
-          exception.message.orEmpty() shouldContain scenario.expectedMessage
+          assertThatThrownBy { useCase(request) }
+              .isInstanceOf(InvalidSearchRequestException::class.java)
+              .hasMessageContaining(scenario.expectedMessage)
         }
       }
     })

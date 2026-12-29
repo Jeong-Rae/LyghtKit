@@ -1,11 +1,7 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.provision.SessionId
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -14,6 +10,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class HookInputTest :
     FeatureSpec({
@@ -23,12 +21,12 @@ class HookInputTest :
             val source = createFile(cwd.resolve("src/한글 규칙.kt"))
             val stream = ChunkedInputStream(postToolUseInput(cwd).toByteArray(UTF_8), chunkSize = 2)
 
-            val request = HookInput(stream, PostToolUseInputAdapter()).read().shouldNotBeNull()
+            val request = checkNotNull(HookInput(stream, PostToolUseInputAdapter()).read())
 
-            request.sessionId shouldBe SessionId("session-한글")
-            request.cwd shouldBe cwd
-            request.filepaths shouldContainExactly listOf(source)
-            stream.closed shouldBe false
+            assertThat(request.sessionId).isEqualTo(SessionId("session-한글"))
+            assertThat(request.cwd).isEqualTo(cwd)
+            assertThat(request.filepaths).containsExactly(source)
+            assertThat(stream.closed).isFalse()
           }
         }
 
@@ -42,27 +40,25 @@ class HookInputTest :
 
           val request = HookInput(stream, PostToolUseInputAdapter()).read()
 
-          request shouldBe null
-          stream.closed shouldBe false
+          assertThat(request).isNull()
+          assertThat(stream.closed).isFalse()
         }
 
         scenario("잘못된 JSON이면 입력 예외를 전달하고 스트림을 닫지 않습니다.") {
           val stream = ChunkedInputStream("{".toByteArray(UTF_8), chunkSize = 1)
 
-          shouldThrow<InvalidHookInputException> {
-            HookInput(stream, PostToolUseInputAdapter()).read()
-          }
-          stream.closed shouldBe false
+          assertThatThrownBy { HookInput(stream, PostToolUseInputAdapter()).read() }
+              .isInstanceOf(InvalidHookInputException::class.java)
+          assertThat(stream.closed).isFalse()
         }
 
         scenario("입력 읽기 IOException을 전달하고 스트림을 닫지 않습니다.") {
           val failure = IOException("입력 스트림 실패")
           val stream = PortFailingInputStream(failure)
 
-          shouldThrow<IOException> {
-            HookInput(stream, PostToolUseInputAdapter()).read()
-          }
-          stream.closed shouldBe false
+          assertThatThrownBy { HookInput(stream, PostToolUseInputAdapter()).read() }
+              .isInstanceOf(IOException::class.java)
+          assertThat(stream.closed).isFalse()
         }
       }
     })

@@ -1,10 +1,10 @@
 package com.lyghtkit.agentguidebook.domain
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
 import java.util.regex.PatternSyntaxException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class MatchConditionTest :
     FeatureSpec({
@@ -28,7 +28,7 @@ class MatchConditionTest :
 
           val matches = matchCondition.matches(scenario.source)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
 
         scenario("정규식 조건이 비어 있을 때 소스 코드 관련성을 평가하면, 일치하지 않습니다.") {
@@ -36,7 +36,7 @@ class MatchConditionTest :
 
           val matches = matchCondition.matches("임의의 소스 코드")
 
-          matches shouldBe false
+          assertThat(matches).isFalse()
         }
       }
 
@@ -58,13 +58,14 @@ class MatchConditionTest :
         ) { scenario ->
           val matchCondition = MatchCondition(scenario.patterns)
 
-          matchCondition.patterns.size shouldBe scenario.expectedCount
+          assertThat(matchCondition.patterns).hasSize(scenario.expectedCount)
         }
 
         scenario("정규식을 2개 지정하고 조건을 만들면, 생성이 거부됩니다.") {
           val patterns = listOf("one", "two")
 
-          shouldThrow<IllegalArgumentException> { MatchCondition(patterns) }
+          assertThatThrownBy { MatchCondition(patterns) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -82,17 +83,17 @@ class MatchConditionTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> { MatchCondition(listOf(scenario.pattern)) }
+          assertThatThrownBy { MatchCondition(listOf(scenario.pattern)) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
 
         scenario("문법에 맞지 않는 정규식으로 조건을 만들면, 한글 오류와 원인이 전달됩니다.") {
           val invalidPattern = "["
 
-          val exception =
-              shouldThrow<IllegalArgumentException> { MatchCondition(listOf(invalidPattern)) }
-
-          exception.message shouldBe "정규식 패턴이 올바르지 않습니다."
-          exception.cause?.javaClass shouldBe PatternSyntaxException::class.java
+          assertThatThrownBy { MatchCondition(listOf(invalidPattern)) }
+              .isInstanceOf(IllegalArgumentException::class.java)
+              .hasMessage("정규식 패턴이 올바르지 않습니다.")
+              .hasCauseExactlyInstanceOf(PatternSyntaxException::class.java)
         }
       }
 
@@ -103,17 +104,18 @@ class MatchConditionTest :
 
           suppliedPatterns[0] = "OrderService"
 
-          matchCondition.matches("class OrderRepositoryImpl") shouldBe true
+          assertThat(matchCondition.matches("class OrderRepositoryImpl")).isTrue()
         }
 
         scenario("공개된 패턴 목록을 바꾸면, 수정이 거부됩니다.") {
           val matchCondition = MatchCondition(listOf("RepositoryImpl"))
 
-          shouldThrow<UnsupportedOperationException> {
-            (matchCondition.patterns as MutableList<String>)[0] = "OrderService"
-          }
+          assertThatThrownBy {
+                (matchCondition.patterns as MutableList<String>)[0] = "OrderService"
+              }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          matchCondition.matches("class OrderRepositoryImpl") shouldBe true
+          assertThat(matchCondition.matches("class OrderRepositoryImpl")).isTrue()
         }
       }
     })

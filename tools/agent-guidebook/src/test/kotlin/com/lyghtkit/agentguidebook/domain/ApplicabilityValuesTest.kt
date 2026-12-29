@@ -1,8 +1,8 @@
 package com.lyghtkit.agentguidebook.domain
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class ApplicabilityValuesTest :
     FeatureSpec({
@@ -20,7 +20,8 @@ class ApplicabilityValuesTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> { Language(scenario.value) }
+          assertThatThrownBy { Language(scenario.value) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -38,7 +39,8 @@ class ApplicabilityValuesTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> { GuidelineEvent(scenario.value) }
+          assertThatThrownBy { GuidelineEvent(scenario.value) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
     })

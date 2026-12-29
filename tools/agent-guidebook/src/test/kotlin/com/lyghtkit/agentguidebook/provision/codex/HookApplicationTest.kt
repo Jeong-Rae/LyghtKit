@@ -4,8 +4,6 @@ import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.MatchedGuideline
 import com.lyghtkit.agentguidebook.provision.ProvisionRequest
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -19,6 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.assertj.core.api.Assertions.assertThat
 
 class HookApplicationTest :
     FeatureSpec({
@@ -37,15 +36,15 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 0
-            stderr.toString(UTF_8) shouldBe ""
+            assertThat(exitCode).isZero()
+            assertThat(stderr.toString(UTF_8)).isEmpty()
             val response = Json.parseToJsonElement(stdout.toString(UTF_8)).jsonObject
             val hookSpecificOutput = response.getValue("hookSpecificOutput").jsonObject
-            response.keys shouldBe setOf("hookSpecificOutput")
-            hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content shouldBe
-                "PostToolUse"
-            hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content shouldBe
-                "[service-rule]\n서비스 지침 원문입니다."
+            assertThat(response.keys).containsExactlyInAnyOrder("hookSpecificOutput")
+            assertThat(hookSpecificOutput.getValue("hookEventName").jsonPrimitive.content)
+                .isEqualTo("PostToolUse")
+            assertThat(hookSpecificOutput.getValue("additionalContext").jsonPrimitive.content)
+                .isEqualTo("[service-rule]\n서비스 지침 원문입니다.")
           }
         }
 
@@ -62,9 +61,9 @@ class HookApplicationTest :
                   stderr = stderr,
               )
 
-          exitCode shouldBe 0
-          stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-          stderr.toByteArray().toList() shouldBe byteArrayOf().toList()
+          assertThat(exitCode).isZero()
+          assertThat(stdout.toByteArray()).isEmpty()
+          assertThat(stderr.toByteArray()).isEmpty()
         }
 
         scenario("새로 제공할 지침이 없으면 빈 stdout과 0을 반환합니다.") {
@@ -80,9 +79,9 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 0
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-            stderr.toByteArray().toList() shouldBe byteArrayOf().toList()
+            assertThat(exitCode).isZero()
+            assertThat(stdout.toByteArray()).isEmpty()
+            assertThat(stderr.toByteArray()).isEmpty()
           }
         }
 
@@ -98,9 +97,9 @@ class HookApplicationTest :
                   stderr = stderr,
               )
 
-          exitCode shouldBe 64
-          stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-          stderr.toString(UTF_8) shouldContain "입력"
+          assertThat(exitCode).isEqualTo(64)
+          assertThat(stdout.toByteArray()).isEmpty()
+          assertThat(stderr.toString(UTF_8)).contains("입력")
         }
 
         scenario("검색에서 예외가 나면 원인 진단과 1을 반환하고 stdout을 비웁니다.") {
@@ -116,9 +115,9 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 1
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-            stderr.toString(UTF_8) shouldContain "검색 서비스 예외"
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stdout.toByteArray()).isEmpty()
+            assertThat(stderr.toString(UTF_8)).contains("검색 서비스 예외")
           }
         }
 
@@ -136,10 +135,9 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 1
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-            stderr.toString(UTF_8) shouldContain "Agent Guidebook 실행 실패"
-            stderr.toString(UTF_8) shouldContain "DB 경로가 디렉터리입니다."
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stdout.toByteArray()).isEmpty()
+            assertThat(stderr.toString(UTF_8)).contains("Agent Guidebook 실행 실패", "DB 경로가 디렉터리입니다.")
           }
         }
 
@@ -156,8 +154,8 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 1
-            stderr.toString(UTF_8) shouldContain "stdout 기록 실패"
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stderr.toString(UTF_8)).contains("stdout 기록 실패")
           }
         }
 
@@ -173,9 +171,9 @@ class HookApplicationTest :
                   stderr = stderr,
               )
 
-          exitCode shouldBe 1
-          stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-          stderr.toString(UTF_8) shouldContain "stdin 읽기 실패"
+          assertThat(exitCode).isEqualTo(1)
+          assertThat(stdout.toByteArray()).isEmpty()
+          assertThat(stderr.toString(UTF_8)).contains("stdin 읽기 실패")
         }
 
         scenario("stdout flush에서 IOException이 나면 진단과 1을 반환합니다.") {
@@ -191,8 +189,8 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 1
-            stderr.toString(UTF_8) shouldContain "stdout flush 실패"
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stderr.toString(UTF_8)).contains("stdout flush 실패")
           }
         }
 
@@ -207,8 +205,8 @@ class HookApplicationTest :
                   stderr = FailingOutputStream(IOException("stderr 쓰기 실패")),
               )
 
-          exitCode shouldBe 64
-          stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
+          assertThat(exitCode).isEqualTo(64)
+          assertThat(stdout.toByteArray()).isEmpty()
         }
 
         scenario("잘못된 입력의 stderr flush 실패에도 64를 반환합니다.") {
@@ -222,8 +220,8 @@ class HookApplicationTest :
                   stderr = FailingFlushOutputStream(IOException("stderr flush 실패")),
               )
 
-          exitCode shouldBe 64
-          stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
+          assertThat(exitCode).isEqualTo(64)
+          assertThat(stdout.toByteArray()).isEmpty()
         }
 
         scenario("실행 실패의 stderr 쓰기 실패에도 1을 반환합니다.") {
@@ -238,8 +236,8 @@ class HookApplicationTest :
                     stderr = FailingOutputStream(IOException("stderr 쓰기 실패")),
                 )
 
-            exitCode shouldBe 1
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stdout.toByteArray()).isEmpty()
           }
         }
 
@@ -255,8 +253,8 @@ class HookApplicationTest :
                     stderr = FailingFlushOutputStream(IOException("stderr flush 실패")),
                 )
 
-            exitCode shouldBe 1
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stdout.toByteArray()).isEmpty()
           }
         }
 
@@ -281,10 +279,10 @@ class HookApplicationTest :
                     stderr = stderr,
                 )
 
-            exitCode shouldBe 1
-            stdout.toByteArray().toList() shouldBe byteArrayOf().toList()
-            stderr.toString(UTF_8) shouldBe
-                "Agent Guidebook 실행 실패: same: IllegalArgumentException: root cause\n"
+            assertThat(exitCode).isEqualTo(1)
+            assertThat(stdout.toByteArray()).isEmpty()
+            assertThat(stderr.toString(UTF_8))
+                .isEqualTo("Agent Guidebook 실행 실패: same: IllegalArgumentException: root cause\n")
           }
         }
       }
@@ -344,9 +342,8 @@ private fun postToolUseInput(cwd: Path): String {
   val decodedToolResponse =
       Json.parseToJsonElement(input).jsonObject.getValue("tool_response").jsonPrimitive.content
 
-  decodedToolResponse shouldBe toolResponse
-  decodedToolResponse shouldContain "\n"
-  decodedToolResponse shouldContain "Success. Updated the following files:"
+  assertThat(decodedToolResponse).isEqualTo(toolResponse)
+  assertThat(decodedToolResponse).contains("\n", "Success. Updated the following files:")
 
   return input
 }

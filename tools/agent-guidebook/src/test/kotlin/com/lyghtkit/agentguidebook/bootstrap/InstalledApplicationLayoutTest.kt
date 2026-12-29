@@ -1,11 +1,6 @@
 package com.lyghtkit.agentguidebook.bootstrap
 
-import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FeatureSpec
-import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.nulls.shouldNotBeNull
-import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlinx.serialization.json.Json
@@ -13,6 +8,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.assertj.core.api.Assertions.assertThat
 
 class InstalledApplicationLayoutTest :
     FeatureSpec({
@@ -52,24 +48,24 @@ class InstalledApplicationLayoutTest :
             if (!Files.isRegularFile(hookExample)) add(hookExample.toString())
           }
 
-          withClue("installDist 필수 파일 누락: ${missingEntries.joinToString()}") {
-            missingEntries.shouldBeEmpty()
-          }
-          withClue("Hook 실행 파일 권한 누락: $hookScript") {
-            Files.isExecutable(hookScript) shouldBe true
-          }
+          assertThat(missingEntries)
+              .describedAs("%s", "installDist 필수 파일 누락: ${missingEntries.joinToString()}")
+              .isEmpty()
+          assertThat(Files.isExecutable(hookScript))
+              .describedAs("%s", "Hook 실행 파일 권한 누락: $hookScript")
+              .isTrue()
 
           val configuration = Json.parseToJsonElement(Files.readString(hookExample)).jsonObject
           val postToolUseHooks =
               configuration.getValue("hooks").jsonObject.getValue("PostToolUse").jsonArray
           val postToolUseHook =
-              withClue("PostToolUse에 apply_patch와 Bash를 처리하는 matcher가 없습니다.") {
-                postToolUseHooks
-                    .singleOrNull {
-                      val matcher = Regex(it.jsonObject.getValue("matcher").jsonPrimitive.content)
-                      matcher.matches("apply_patch") && matcher.matches("Bash")
-                    }
-                    .shouldNotBeNull()
+              checkNotNull(
+                  postToolUseHooks.singleOrNull {
+                    val matcher = Regex(it.jsonObject.getValue("matcher").jsonPrimitive.content)
+                    matcher.matches("apply_patch") && matcher.matches("Bash")
+                  }
+              ) {
+                "PostToolUse에 apply_patch와 Bash를 처리하는 matcher가 없습니다."
               }
 
           val commandHook =
@@ -78,16 +74,14 @@ class InstalledApplicationLayoutTest :
               }
 
           val configuredCommandHook =
-              withClue("apply_patch와 Bash matcher에 command Hook이 없습니다.") {
-                commandHook.shouldNotBeNull()
-              }
+              checkNotNull(commandHook) { "apply_patch와 Bash matcher에 command Hook이 없습니다." }
 
           val commandConfiguration = configuredCommandHook.jsonObject
           val command = commandConfiguration.getValue("command").jsonPrimitive.content
           val timeoutSeconds = commandConfiguration.getValue("timeout").jsonPrimitive.int
 
-          command shouldContain "hooks/post-tool-use.sh"
-          (timeoutSeconds > 0) shouldBe true
+          assertThat(command).contains("hooks/post-tool-use.sh")
+          assertThat(timeoutSeconds).isPositive()
         }
       }
     })

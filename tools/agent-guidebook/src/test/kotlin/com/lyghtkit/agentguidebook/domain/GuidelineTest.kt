@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.domain
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class GuidelineTest :
     FeatureSpec({
@@ -64,7 +64,7 @@ class GuidelineTest :
 
           val isApplicable = guideline.isApplicable(scenario.context)
 
-          isApplicable shouldBe scenario.expected
+          assertThat(isApplicable).isEqualTo(scenario.expected)
         }
 
         scenario("이벤트 목록이 빈 지침의 적용 여부를 확인하면, 지침이 적용되지 않습니다.") {
@@ -85,7 +85,7 @@ class GuidelineTest :
 
           val isApplicable = guideline.isApplicable(context)
 
-          isApplicable shouldBe false
+          assertThat(isApplicable).isFalse()
         }
       }
 
@@ -116,7 +116,7 @@ class GuidelineTest :
 
           val matches = guideline.matches(scenario.source)
 
-          matches shouldBe scenario.expected
+          assertThat(matches).isEqualTo(scenario.expected)
         }
       }
 
@@ -134,15 +134,16 @@ class GuidelineTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            Guideline(
-                id = GuidelineId("본문 규칙"),
-                scope = Scope(listOf("*"), listOf("*")),
-                events = setOf(GuidelineEvent("file_changed")),
-                match = MatchCondition(emptyList()),
-                content = scenario.content,
-            )
-          }
+          assertThatThrownBy {
+                Guideline(
+                    id = GuidelineId("본문 규칙"),
+                    scope = Scope(listOf("*"), listOf("*")),
+                    events = setOf(GuidelineEvent("file_changed")),
+                    match = MatchCondition(emptyList()),
+                    content = scenario.content,
+                )
+              }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
       }
 
@@ -167,8 +168,8 @@ class GuidelineTest :
 
           val areEqual = first == second
 
-          areEqual shouldBe true
-          first.hashCode() shouldBe second.hashCode()
+          assertThat(areEqual).isTrue()
+          assertThat(first.hashCode()).isEqualTo(second.hashCode())
         }
       }
 
@@ -186,7 +187,7 @@ class GuidelineTest :
 
           suppliedEvents.clear()
 
-          guideline.events shouldBe setOf(GuidelineEvent("file_changed"))
+          assertThat(guideline.events).containsExactlyInAnyOrder(GuidelineEvent("file_changed"))
         }
 
         scenario("공개된 이벤트 집합에 값을 추가하면, 수정이 거부됩니다.") {
@@ -199,11 +200,12 @@ class GuidelineTest :
                   content = "공개 집합으로 내부 이벤트를 바꿀 수 없습니다.",
               )
 
-          shouldThrow<UnsupportedOperationException> {
-            (guideline.events as MutableSet<GuidelineEvent>).add(GuidelineEvent("file_created"))
-          }
+          assertThatThrownBy {
+                (guideline.events as MutableSet<GuidelineEvent>).add(GuidelineEvent("file_created"))
+              }
+              .isInstanceOf(UnsupportedOperationException::class.java)
 
-          guideline.events shouldBe setOf(GuidelineEvent("file_changed"))
+          assertThat(guideline.events).containsExactlyInAnyOrder(GuidelineEvent("file_changed"))
         }
       }
     })

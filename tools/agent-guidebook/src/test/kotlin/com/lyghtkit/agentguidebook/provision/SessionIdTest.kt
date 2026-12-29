@@ -1,9 +1,9 @@
 package com.lyghtkit.agentguidebook.provision
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FeatureSpec
 import io.kotest.datatest.withScenarios
-import io.kotest.matchers.shouldBe
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 
 class SessionIdTest :
     FeatureSpec({
@@ -21,9 +21,8 @@ class SessionIdTest :
                 ),
             ),
         ) { scenario ->
-          shouldThrow<IllegalArgumentException> {
-            SessionId(scenario.value)
-          }
+          assertThatThrownBy { SessionId(scenario.value) }
+              .isInstanceOf(IllegalArgumentException::class.java)
         }
 
         scenario("Session 식별자에 앞뒤 공백이 있어도, 원본 문자열을 보존합니다.") {
@@ -31,7 +30,7 @@ class SessionIdTest :
 
           val sessionId = SessionId(value)
 
-          sessionId.value shouldBe value
+          assertThat(sessionId.value).isEqualTo(value)
         }
       }
     })
