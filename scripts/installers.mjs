@@ -1,4 +1,4 @@
-export const nativeVersions = { guidebook: "0.3.0", workflow: "0.2.2", cdx: "0.1.0" };
+export const nativeVersions = { guidebook: "0.3.0", workflow: "0.2.3", cdx: "0.1.0" };
 
 export const versions = { ...nativeVersions, cam: "0.1.0" };
 

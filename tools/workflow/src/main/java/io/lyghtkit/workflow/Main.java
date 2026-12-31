@@ -6,6 +6,7 @@ import io.lyghtkit.workflow.review.*;
 import io.lyghtkit.workflow.space.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
+import picocli.AutoComplete;
 import picocli.CommandLine;
 import picocli.CommandLine.Model.*;
 
@@ -21,6 +22,10 @@ public final class Main {
       var parsed = cli.parseArgs(args.length == 0 ? new String[] {"--help"} : args);
       if (CommandLine.printHelpIfRequested(parsed)) return;
       while (parsed.hasSubcommand()) parsed = parsed.subcommand();
+      if (parsed.commandSpec().userObject() instanceof Runnable script) {
+        script.run();
+        return;
+      }
       if (!(parsed.commandSpec().userObject() instanceof Action action)) {
         parsed.commandSpec().commandLine().usage(System.err);
         System.exit(2);
@@ -66,7 +71,7 @@ public final class Main {
 
   static CommandSpec commands() {
     var root = group("workflow");
-    root.version("workflow 0.2.2")
+    root.version("workflow 0.2.3")
         .addOption(
             OptionSpec.builder("-V", "--version").versionHelp(true).description("버전 표시").build());
     var space = group("space");
@@ -138,6 +143,11 @@ public final class Main {
         required("--id"),
         required("--body-file"));
     bind(reply, "delete", (w, a) -> conversation(w).deleteReply(id(a)), required("--id"));
+
+    var completion = group("completion");
+    Runnable bash = () -> System.out.print(AutoComplete.bash(root.name(), root.commandLine()));
+    completion.addSubcommand("bash", help(CommandSpec.wrapWithoutInspection(bash).name("bash")));
+    root.addSubcommand("completion", completion);
 
     bind(change, "id", (w, a) -> new IssueChangeId(w).execute());
     bind(
