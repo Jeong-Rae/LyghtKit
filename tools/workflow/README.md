@@ -17,6 +17,16 @@ export PATH="$HOME/.local/bin:$PATH"
 curl.exe -fsSL https://tool.jeongrae.me/workflow/pwsh | pwsh
 ```
 
+## 명령 자동완성
+
+Bash에서 자동완성을 켜려면 아래 줄을 `~/.bashrc`에 추가한 뒤 새 터미널을 엽니다.
+
+```bash
+source <(workflow completion bash)
+```
+
+`workflow change ` 뒤에서 Tab을 누르면 `ready`와 `keep`, `drop`, `finish`, `id`가 후보로 표시됩니다.
+
 ## 작업 공간 열기
 
 기본 작업 트리를 [병합 대상 브랜치](#프로젝트-설정)에 두고 저장소 루트에서 시작합니다.
