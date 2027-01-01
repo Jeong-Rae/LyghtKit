@@ -2,6 +2,7 @@
 """Manage Codex accounts in a shared CODEX_HOME."""
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -105,17 +106,32 @@ class Snapshot:
         return snapshot
 
     @property
-    def account_id(self):
+    def identity(self):
         try:
-            account_id = json.loads(self.auth)["tokens"]["account_id"]
+            tokens = json.loads(self.auth)["tokens"]
+            account_id = tokens["account_id"]
         except (KeyError, TypeError, ValueError):
             raise ValueError("Invalid Codex account credentials.") from None
         if not isinstance(account_id, str) or not account_id.strip():
             raise ValueError("Missing Codex account ID.")
-        return account_id
+        id_token = tokens.get("id_token")
+        if id_token is None:
+            return account_id, None
+
+        # account_id identifies the workspace, which multiple users can share.
+        # Read the subject from Codex's stored sign-in without using it to authenticate.
+        try:
+            _, payload, _ = id_token.split(".")
+            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            subject = claims["sub"]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise ValueError("Invalid Codex ID token.") from None
+        if not isinstance(subject, str) or not subject.strip():
+            raise ValueError("Missing Codex user ID.")
+        return account_id, subject
 
     def validate(self):
-        self.account_id
+        self.identity
         try:
             tomllib.loads(self.config.decode("utf-8"))
         except ValueError:
@@ -138,7 +154,7 @@ class Account:
         return Snapshot.read(self.directory)
 
     def matches(self, snapshot):
-        return self.snapshot().account_id == snapshot.account_id
+        return self.snapshot().identity == snapshot.identity
 
     def save(self, snapshot):
         if not self.matches(snapshot):
@@ -267,7 +283,7 @@ class Cam:
                 session.enter_context(account.in_use(self.platform))
                 directory = account.directory
                 if (self.codex.home / "auth.json").exists():
-                    if snapshot.account_id == self.codex.snapshot().account_id:
+                    if snapshot.identity == self.codex.snapshot().identity:
                         directory = self.codex.home
             return self.codex.run(directory)
 

@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import subprocess
@@ -24,8 +25,13 @@ class CamTest(unittest.TestCase):
         snapshot = self.login(name, "original")
         return self.cam.accounts.add(name, snapshot)
 
-    def login(self, name, token):
-        auth = json.dumps({"tokens": {"account_id": name, "access_token": token}})
+    def login(self, name, token, *, subject=None):
+        tokens = {"account_id": name, "access_token": token}
+        if subject is not None:
+            claims = json.dumps({"sub": subject, "fixture": token}).encode()
+            payload = base64.urlsafe_b64encode(claims).decode().rstrip("=")
+            tokens["id_token"] = f"header.{payload}.signature"
+        auth = json.dumps({"tokens": tokens})
         snapshot = Snapshot(auth.encode(), f'# 설정\r\n[projects."a.b"]\r\nmodel = "{token}"\r\n'.encode())
         snapshot.write(self.home)
         return snapshot
@@ -35,6 +41,23 @@ class CamTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 self.cam.accounts.add(name, self.cam.codex.snapshot())
         self.assertEqual(self.cam.accounts.matching(self.cam.codex.snapshot()), self.beta)
+
+    def test_users_sharing_a_workspace(self):
+        first = self.cam.accounts.add("first", self.login("shared", "original", subject="user-1"))
+        second = self.cam.accounts.add("second", self.login("shared", "original", subject="user-2"))
+        refreshed = self.login("shared", "fresh", subject="user-2")
+        self.assertEqual(self.cam.accounts.matching(refreshed), second)
+        with self.assertRaisesRegex(ValueError, "Account already registered: second"):
+            self.cam.accounts.add("duplicate", refreshed)
+        with self.assertRaisesRegex(ValueError, "Account identity mismatch"):
+            first.save(refreshed)
+
+        with patch.object(self.cam.codex, "run", return_value=0) as run:
+            self.cam.run("first")
+            run.assert_called_once_with(first.directory)
+            run.reset_mock()
+            self.cam.run("second")
+            run.assert_called_once_with(self.home)
 
     def test_invalid_files(self):
         for file, data in (("config.toml", b'x="secret"\nx=2'), ("config.toml", b'#\xff'),
