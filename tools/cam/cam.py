@@ -222,6 +222,15 @@ class Codex:
     def snapshot(self):
         return Snapshot.read(self.home)
 
+    @property
+    def auth_path(self):
+        return self.home / "auth.json"
+
+    def detach(self, snapshot):
+        if self.auth_path.read_bytes() != snapshot.auth:
+            raise RuntimeError("Codex credentials changed during registration. Run cam add again.")
+        self.auth_path.unlink()
+
     def restore(self, snapshot):
         snapshot.write(self.home)
 
@@ -269,7 +278,15 @@ class Cam:
             return
         with self.platform.locked(self.lock):
             snapshot = self.codex.snapshot()
+            account = self.accounts.matching(snapshot)
+            if account is not None and account.name == name:
+                with account.in_use(self.platform):
+                    account.save(snapshot)
+                    self.codex.detach(snapshot)
+                print(f"Updated {account.name}.")
+                return
             account = self.accounts.add(name, snapshot)
+            self.codex.detach(snapshot)
             print(f"Added {account.name}.")
 
     def run(self, name):
@@ -282,7 +299,7 @@ class Cam:
                     raise ValueError("Account identity mismatch.")
                 session.enter_context(account.in_use(self.platform))
                 directory = account.directory
-                if (self.codex.home / "auth.json").exists():
+                if self.codex.auth_path.exists():
                     if snapshot.identity == self.codex.snapshot().identity:
                         directory = self.codex.home
             return self.codex.run(directory)
@@ -293,32 +310,45 @@ class Cam:
             if not accounts:
                 print("No accounts registered.")
                 return
-            current = self.codex.snapshot()
-            active = self.accounts.matching(current)
-            if active is None:
-                raise ValueError("Current account is not registered. Run cam add first.")
+            active = None
+            if self.codex.auth_path.exists():
+                active = self.accounts.matching(self.codex.snapshot())
+                if active is None:
+                    raise ValueError("Current account is not registered. Run cam add first.")
             for index, account in enumerate(accounts, start=1):
                 marker = "*" if account == active else " "
                 print(f"{marker} [{index}] {account.name}")
         selected = self.select(accounts)
         if selected is None or selected == active:
             return
-        with self.platform.locked(self.lock):
-            for account in (active, selected):
+        with self.platform.locked(self.lock), ExitStack() as accounts_in_use:
+            accounts = (active, selected) if active is not None else (selected,)
+            for account in accounts:
                 self.accounts.named(account.name)
-            with active.in_use(self.platform), selected.in_use(self.platform):
-                self.activate(active, selected)
+                accounts_in_use.enter_context(account.in_use(self.platform))
+            self.activate(active, selected)
 
     def activate(self, active, selected):
         executable = self.codex.executable()
         target = selected.snapshot()
-        # Preserve credentials refreshed by Codex before switching.
-        current = self.codex.snapshot()
-        active.save(current)
+        has_auth = self.codex.auth_path.exists()
+        if has_auth != (active is not None):
+            raise RuntimeError("Codex login changed. Run cam switch again.")
+        config_path = self.codex.home / "config.toml"
+        current = self.codex.snapshot() if has_auth else None
+        previous_config = config_path.read_bytes() if not has_auth and config_path.exists() else None
+        if active is not None:
+            # Preserve credentials refreshed by Codex before switching.
+            active.save(current)
         try:
             self.codex.restore(target)
         except OSError:
-            self.codex.restore(current)
+            if current is not None:
+                self.codex.restore(current)
+            elif previous_config is not None:
+                atomic_write(config_path, previous_config)
+            else:
+                config_path.unlink(missing_ok=True)
             raise
         try:
             self.codex.restart(executable)
