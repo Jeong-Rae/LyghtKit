@@ -52,7 +52,17 @@ try {
     Pop-Location
 }
 
+git -C $repo remote add origin https://github.com/example/guidebook-test.git
+Set-Content -Path (Join-Path $repo 'Probe.kt') -Value 'val probe = 1'
+
 & $exe session-start
 if ($LASTEXITCODE) { Get-Content $HOME/.cache/agent-guidebook/server.log -ErrorAction SilentlyContinue; throw 'Background server failed' }
 '{"hook_event_name":"PostToolUse","tool_name":"Read"}' | & $exe post-tool-use
 if ($LASTEXITCODE) { throw 'Hook request failed' }
+@{
+    session_id = 'native-hook-probe'
+    cwd = $repo
+    hook_event_name = 'PostToolUse'
+    tool_name = 'Bash'
+} | ConvertTo-Json -Compress | & $exe post-tool-use
+if ($LASTEXITCODE) { Get-Content $HOME/.cache/agent-guidebook/server.log -ErrorAction SilentlyContinue; throw 'Hook request failed' }
