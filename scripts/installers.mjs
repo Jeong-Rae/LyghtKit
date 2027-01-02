@@ -1,6 +1,6 @@
 export const nativeVersions = { guidebook: "0.3.1", workflow: "0.2.3", cdx: "0.1.0" };
 
-export const versions = { ...nativeVersions, cam: "0.1.0" };
+export const versions = { ...nativeVersions, cam: "0.1.1" };
 
 export function route(request, shell, powershell, camShell, camPowerShell) {
   if (!["GET", "HEAD"].includes(request.method)) {

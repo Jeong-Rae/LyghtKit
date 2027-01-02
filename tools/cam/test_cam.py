@@ -42,6 +42,49 @@ class CamTest(unittest.TestCase):
                 self.cam.accounts.add(name, self.cam.codex.snapshot())
         self.assertEqual(self.cam.accounts.matching(self.cam.codex.snapshot()), self.beta)
 
+    def test_add_detaches_login_and_allows_another_account(self):
+        first = self.login("shared", "first", subject="user-1")
+        with patch("builtins.input", return_value="first"):
+            self.cam.add()
+        self.assertEqual(self.cam.accounts.named("first").snapshot(), first)
+        self.assertFalse((self.home / "auth.json").exists())
+        self.assertEqual((self.home / "config.toml").read_bytes(), first.config)
+
+        second = self.login("shared", "second", subject="user-2")
+        with patch("builtins.input", return_value="second"):
+            self.cam.add()
+        self.assertEqual(self.cam.accounts.named("second").snapshot(), second)
+        self.assertFalse((self.home / "auth.json").exists())
+        with patch.object(self.cam.codex, "run", return_value=0) as run:
+            self.cam.run("first")
+        run.assert_called_once_with(self.cam.accounts.named("first").directory)
+        self.assertEqual(self.cam.accounts.named("first").snapshot(), first)
+
+    def test_add_updates_existing_account_after_signing_in_again(self):
+        fresh = self.login("beta", "fresh")
+        with patch("builtins.input", return_value="beta"):
+            self.cam.add()
+        self.assertEqual(self.beta.snapshot(), fresh)
+        self.assertFalse((self.home / "auth.json").exists())
+
+    def test_add_keeps_login_when_registration_fails(self):
+        current = self.login("new", "fresh")
+        with patch("builtins.input", return_value="beta"):
+            with self.assertRaisesRegex(ValueError, "Account already exists"):
+                self.cam.add()
+        self.assertEqual(self.cam.codex.snapshot(), current)
+
+    def test_add_retries_after_auth_removal_fails(self):
+        current = self.login("new", "fresh")
+        with patch("builtins.input", return_value="new"):
+            with patch.object(self.cam.codex, "detach", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    self.cam.add()
+            self.assertEqual(self.cam.codex.snapshot(), current)
+            self.assertEqual(self.cam.accounts.named("new").snapshot(), current)
+            self.cam.add()
+        self.assertFalse((self.home / "auth.json").exists())
+
     def test_users_sharing_a_workspace(self):
         first = self.cam.accounts.add("first", self.login("shared", "original", subject="user-1"))
         second = self.cam.accounts.add("second", self.login("shared", "original", subject="user-2"))
@@ -77,6 +120,16 @@ class CamTest(unittest.TestCase):
             self.cam.switch()
         self.assertEqual(restart.call_args.args[0], ["codex", "app-server", "daemon", "restart"])
         self.assertEqual(self.beta.snapshot(), refreshed)
+        self.assertEqual(self.cam.codex.snapshot(), self.alpha.snapshot())
+
+    def test_switch_without_an_active_login(self):
+        with patch("builtins.input", return_value="beta"):
+            self.cam.add()
+        with patch("builtins.input", return_value="1"), patch.object(
+            self.platform, "codex_executable", return_value="codex"
+        ), patch.object(self.platform, "restart_codex") as restart:
+            self.cam.switch()
+        restart.assert_called_once_with("codex", self.home)
         self.assertEqual(self.cam.codex.snapshot(), self.alpha.snapshot())
 
     def test_missing_executable(self):
