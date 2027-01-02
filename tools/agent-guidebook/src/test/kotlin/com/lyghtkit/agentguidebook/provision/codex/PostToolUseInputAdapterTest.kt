@@ -101,6 +101,11 @@ class PostToolUseInputAdapterTest :
               request.sessionId shouldBe SessionId("session-a")
               request.cwd shouldBe root
               request.filepaths shouldContainExactly listOf(added, modified, untracked, staged)
+              val gitPaths = GitChangedFileReader().readStatus("git", root).shouldNotBeNull()
+              gitPaths
+                  .map(root::resolve)
+                  .filter { Files.isRegularFile(it) }
+                  .sorted() shouldContainExactly request.filepaths
               Files.isRegularFile(unchanged) shouldBe true
             }
           }
