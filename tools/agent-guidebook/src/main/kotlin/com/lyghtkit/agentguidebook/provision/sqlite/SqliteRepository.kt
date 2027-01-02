@@ -3,11 +3,13 @@ package com.lyghtkit.agentguidebook.provision.sqlite
 import com.lyghtkit.agentguidebook.Timing
 import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.SourceFile
+import com.lyghtkit.agentguidebook.provision.Origin
 import com.lyghtkit.agentguidebook.provision.Provision
 import com.lyghtkit.agentguidebook.provision.Repository
 import com.lyghtkit.agentguidebook.provision.SessionId
 import java.security.MessageDigest
 import java.time.Instant
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -40,6 +42,20 @@ class SqliteRepository : Repository {
         it[ProvisionTable.guidelineId] = provision.guidelineId.value
         it[ProvisionTable.providedAt] = provision.providedAt.toString()
       }
+    }
+  }
+
+  override fun recordActivity(
+      sessionId: SessionId,
+      origin: Origin,
+      at: Instant,
+      ids: List<GuidelineId>,
+  ) {
+    ActivityTable.insert {
+      it[ActivityTable.sessionId] = sessionId.value
+      it[ActivityTable.origin] = origin.name
+      it[ActivityTable.at] = at.toString()
+      it[ActivityTable.ids] = Json.encodeToString(ids.map { id -> id.value })
     }
   }
 

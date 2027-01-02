@@ -1,6 +1,8 @@
 package com.lyghtkit.agentguidebook.provision
 
+import com.lyghtkit.agentguidebook.domain.GuidelineId
 import com.lyghtkit.agentguidebook.domain.SourceFile
+import java.time.Instant
 
 /** 각 메서드는 활성 트랜잭션 경계 안에서 사용합니다. */
 interface Repository {
@@ -9,4 +11,6 @@ interface Repository {
   fun provisions(sessionId: SessionId): List<Provision>
 
   fun record(provisions: Collection<Provision>)
+
+  fun recordActivity(sessionId: SessionId, origin: Origin, at: Instant, ids: List<GuidelineId>) {}
 }

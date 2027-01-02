@@ -1,6 +1,7 @@
 package com.lyghtkit.agentguidebook.provision.codex
 
 import com.lyghtkit.agentguidebook.Timing
+import com.lyghtkit.agentguidebook.provision.Origin
 import com.lyghtkit.agentguidebook.provision.ProvisionRequest
 import com.lyghtkit.agentguidebook.provision.SessionId
 import java.nio.file.Files
@@ -50,7 +51,8 @@ class PostToolUseInputAdapter {
     val projectRoot =
         generateSequence(cwd.normalize()) { it.parent }
             .firstOrNull { Files.exists(it.resolve(".git")) } ?: cwd
-    return ProvisionRequest(sessionId, projectRoot, filepaths)
+    val origin = if (toolName == BASH_TOOL) Origin.BASH else Origin.APPLY_PATCH
+    return ProvisionRequest(sessionId, projectRoot, filepaths, origin)
   }
 
   private fun parseInputObject(input: String): JsonObject {
