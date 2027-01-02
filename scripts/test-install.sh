@@ -59,6 +59,10 @@ if grep -E 'research|snapshot|notify|session-start' "$work/help"; then exit 1; f
 test ! -s "$work/repo/.codex/config.toml"
 
 git -C "$work/repo" remote add origin https://github.com/example/guidebook-test.git
+printf 'val probe = 0\n' > "$work/repo/Probe.kt"
+touch -t 202001010000 "$work/repo/Probe.kt"
+git -C "$work/repo" add Probe.kt
+git -C "$work/repo" -c user.name=Guidebook -c user.email=guidebook@example.invalid commit -qm 'Track probe'
 printf 'val probe = 1\n' > "$work/repo/Probe.kt"
 guide="$work/repo/.agents/guides/probe"
 mkdir -p "$guide"
