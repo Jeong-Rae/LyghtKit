@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'"
+  />
+  <title>Guidebook · 사용 이력</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --line: #2a2e39;
+      --sub: #a1a8ba;
+      --mint: #50dfbc;
+      --panel: #181b23;
+      --accent: #ab9bff;
+    }
+    body {
+      margin: 0;
+      background: #101218;
+      color: #f1f3fa;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+      background: #15171e;
+    }
+    main,
+    nav {
+      width: min(1240px, 94%);
+      margin: auto;
+    }
+    nav,
+    .row,
+    .filters,
+    .range,
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    nav,
+    .row {
+      justify-content: space-between;
+    }
+    nav {
+      height: 60px;
+      color: var(--sub);
+      font-size: 12px;
+    }
+    .brand {
+      color: white;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.5px;
+    }
+    h1 {
+      font-size: 25px;
+      letter-spacing: -1px;
+      margin: 25px 0;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 0 0 14px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 12px;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    summary:hover {
+      background: #292d39;
+    }
+    button[aria-pressed="true"] {
+      color: #e6deff;
+      background: #403765;
+    }
+    .range,
+    .filters input,
+    select {
+      border: 1px solid #373b48;
+      background: #13151c;
+      border-radius: 8px;
+    }
+    .range {
+      padding: 3px;
+      gap: 2px;
+      color: var(--sub);
+      font-size: 13px;
+    }
+    .range button {
+      padding: 6px 14px;
+    }
+    section,
+    article {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+    }
+    .metrics,
+    .charts,
+    .entry {
+      display: grid;
+    }
+    .metrics {
+      grid-template-columns: repeat(4, 1fr);
+      padding: 18px 0;
+    }
+    .metric {
+      padding: 0 24px;
+      color: var(--sub);
+      font-size: 13px;
+    }
+    .metric + .metric {
+      border-left: 1px solid var(--line);
+    }
+    strong {
+      display: block;
+      color: white;
+      font: 600 30px/1.25 system-ui;
+      margin-top: 5px;
+      letter-spacing: -0.7px;
+    }
+    .metric:first-child strong {
+      color: var(--mint);
+    }
+    .charts {
+      grid-template-columns: 1.55fr 1fr;
+      gap: 16px;
+      margin: 16px 0;
+    }
+    article {
+      padding: 18px 20px;
+      min-width: 0;
+    }
+    article .row {
+      align-items: baseline;
+    }
+    small,
+    .muted,
+    .empty {
+      color: var(--sub);
+      font-size: 12px;
+    }
+    .plot {
+      height: 151px;
+      display: flex;
+      gap: 2%;
+      align-items: end;
+      margin: 20px 0 26px 36px;
+      position: relative;
+      border-bottom: 1px solid #454b5b;
+    }
+    .grid {
+      position: absolute;
+      width: 100%;
+      border-top: 1px dashed #343947;
+      pointer-events: none;
+    }
+    .grid span {
+      position: absolute;
+      right: 101%;
+      transform: translateY(-55%);
+      font: 11px monospace;
+      color: var(--sub);
+    }
+    .column {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: end;
+      justify-content: center;
+      position: relative;
+      min-width: 0;
+      padding: 0;
+    }
+    .column i {
+      background: #9180f7;
+      width: 92%;
+      max-width: 44px;
+      border-radius: 4px 4px 0 0;
+    }
+    .column:hover i,
+    .column:focus i {
+      background: #c2b7ff;
+    }
+    .column small {
+      position: absolute;
+      top: 104%;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+    .rank {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0 9px;
+      position: relative;
+      width: 100%;
+      font: 13px/1.45 monospace;
+      text-align: left;
+    }
+    .rank span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .rank b {
+      color: var(--mint);
+    }
+    .rank:after {
+      content: "";
+      position: absolute;
+      bottom: 3px;
+      height: 3px;
+      border-radius: 3px;
+      width: 100%;
+      background: linear-gradient(to right, #48bfa5 var(--share), #292e39 var(--share));
+    }
+    .logs {
+      margin-bottom: 40px;
+    }
+    .logs > .row {
+      padding: 16px 20px;
+    }
+    .logs h2 {
+      margin: 0;
+    }
+    .filters input {
+      width: 260px;
+    }
+    .entry {
+      grid-template-columns: 150px 125px 90px 75px minmax(0, 1fr);
+      padding: 13px 20px;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      font:
+        13px/1.6 ui-monospace,
+        monospace;
+      align-items: baseline;
+    }
+    .head {
+      background: #1e212b;
+      color: var(--sub);
+      font: 12px system-ui;
+    }
+    .badge {
+      color: #c4baff;
+    }
+    .ids {
+      overflow-wrap: anywhere;
+      color: #dcdeec;
+    }
+    .ids div + div {
+      margin-top: 4px;
+    }
+    summary {
+      cursor: pointer;
+      color: var(--accent);
+      padding: 4px 0;
+      font: 12px system-ui;
+    }
+    .empty {
+      text-align: center;
+      padding: 30px 0;
+    }
+    #more {
+      width: 100%;
+      color: var(--accent);
+    }
+    #note {
+      margin: 0;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+    }
+    #top summary {
+      font: 600 15px system-ui;
+      color: inherit;
+      padding: 0;
+    }
+    #top[open] summary {
+      margin-bottom: 14px;
+    }
+    @media (max-width: 850px) {
+      .charts {
+        grid-template-columns: 1fr;
+      }
+      .entry {
+        grid-template-columns: 128px 95px 60px 55px 1fr;
+        padding: 12px;
+        font-size: 12px;
+      }
+    }
+    @media (max-width: 680px) {
+      main,
+      nav {
+        width: 92%;
+      }
+      nav {
+        height: 52px;
+        font-size: 11px;
+      }
+      .brand {
+        font-size: 16px;
+        gap: 6px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 18px 0;
+      }
+      .range button {
+        padding: 7px 8px;
+        font-size: 12px;
+      }
+      .metrics {
+        grid-template-columns: 1fr 1fr;
+        padding: 0;
+      }
+      .metric {
+        padding: 12px 16px;
+      }
+      .metric:nth-child(3) {
+        border-left: 0;
+      }
+      .metric:nth-child(n + 3) {
+        border-top: 1px solid var(--line);
+      }
+      strong {
+        font-size: 23px;
+      }
+      article {
+        padding: 14px;
+      }
+      .charts {
+        margin: 12px 0;
+        gap: 12px;
+      }
+      .plot {
+        height: 108px;
+      }
+      .logs > .row {
+        align-items: stretch;
+        flex-direction: column;
+        padding: 14px;
+      }
+      .filters {
+        gap: 6px;
+      }
+      .filters input {
+        flex: 1;
+        width: 0;
+        font-size: 16px;
+      }
+      select {
+        max-width: 36%;
+        padding: 9px 3px;
+      }
+      .entry {
+        grid-template-columns: 1fr auto auto auto;
+        gap: 8px;
+        padding: 14px;
+      }
+      .head {
+        display: none;
+      }
+      .ids {
+        grid-column: 1/-1;
+        font-size: 13px;
+      }
+      summary {
+        padding: 9px 0;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <div class="brand">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect width="28" height="28" rx="7" fill="#8a74ef" />
+          <path
+            d="M6 7Q10 6 14 9Q18 6 22 7V20Q18 19 14 22Q10 19 6 20ZM14 9V22"
+            stroke="white"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          /></svg
+        >Guidebook
+      </div>
+      <span id="asof"></span>
+    </nav>
+  </header>
+  <main>
+    <div class="row">
+      <h1>사용 이력</h1>
+      <div class="range" id="range">
+        <button value="1">24시간</button><button value="7">7일</button><button value="30">30일</button
+        ><button value="0">전체</button>
+      </div>
+    </div>
+    <section class="metrics" id="metrics"></section>
+    <div class="charts">
+      <article>
+        <div class="row">
+          <h2>지침 제공 추이</h2>
+          <small id="interval"></small>
+        </div>
+        <div id="plot" class="plot"></div>
+      </article>
+      <article>
+        <details id="top">
+          <summary>자주 제공한 지침 <small>TOP 5</small></summary>
+          <div id="ranking"></div>
+        </details>
+      </article>
+    </div>
+    <section class="logs">
+      <div class="row">
+        <h2>요청 로그　<small id="count" aria-live="polite"></small></h2>
+        <div class="filters">
+          <input type="search" id="query" placeholder="ID 또는 세션" aria-label="지침 ID 또는 세션 검색" />
+          <select id="source" aria-label="호출 경로">
+            <option value="">모든 경로</option>
+            <option value="hook">훅 전체</option>
+            <option value="BASH">Bash</option>
+            <option value="APPLY_PATCH">apply_patch</option>
+            <option>HTTP</option>
+            <option value="UNKNOWN">미분류</option>
+          </select>
+          <button id="reset">초기화</button>
+        </div>
+      </div>
+      <p class="muted" id="note">
+        미분류는 호출 경로가 없는 기록입니다. 세션과 제공 시각이 같으면 한 건으로 묶었습니다.
+      </p>
+      <div class="entry head">
+        <span>시각</span><span>호출 경로</span><span>세션</span><span>제공</span><span>지침 ID</span>
+      </div>
+      <div id="rows"></div>
+      <button id="more">더 보기</button>
+    </section>
+  </main>
+  <script type="application/json" id="data">
+    <!--DATA-->
+  </script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const { now, events } = JSON.parse($("data").textContent);
+    const names = { BASH: "Bash", APPLY_PATCH: "apply_patch", HTTP: "HTTP", UNKNOWN: "미분류" };
+    const isHook = (origin) => origin === "BASH" || origin === "APPLY_PATCH";
+    const number = (n) => n.toLocaleString("ko-KR");
+    const pad = (n) => String(n).padStart(2, "0");
+    const day = 86400000;
+    function stamp(ms) {
+      const date = new Date(ms);
+      return (
+        pad(date.getMonth() + 1) +
+        "/" +
+        pad(date.getDate()) +
+        " " +
+        [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(":")
+      );
+    }
+    function add(parent, tag, text = "", cls = "") {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = text;
+      parent.append(el);
+      return el;
+    }
+    $("top").open = innerWidth > 680;
+    let days = 0,
+      period = [],
+      matches = [],
+      shown = 0;
+    $("asof").textContent = new Date(now).getFullYear() + "." + stamp(now) + " 기준";
+    function chart(start) {
+      const plot = $("plot");
+      plot.replaceChildren();
+      const size = days === 1 ? day / 24 : Math.max(1, Math.ceil((now - start) / (31 * day))) * day;
+      const bins = Array(Math.max(1, Math.ceil((now - start) / size))).fill(0);
+      const label = (ms) => (days === 1 ? stamp(ms).slice(6, 11) : stamp(ms).slice(0, 5));
+      for (const [time, , , ids] of period) {
+        bins[Math.min(bins.length - 1, Math.floor((time - start) / size))] += ids.length;
+      }
+      const peak = Math.max(...bins);
+      $("interval").textContent =
+        (days === 1 ? "1시간" : size / day + "일") + " 단위 · 최대 " + number(peak) + "건";
+      const max = Math.max(3, Math.ceil(peak / 3) * 3);
+      for (let i = 1; i <= 3; i++) {
+        const line = add(plot, "div", "", "grid");
+        line.style.bottom = (i * 100) / 3 + "%";
+        add(line, "span", number((max * i) / 3));
+      }
+      bins.forEach((value, i) => {
+        const bar = add(plot, "button", "", "column");
+        const time = start + i * size;
+        const caption =
+          label(time) + " ~ " + label(Math.min(now, time + size)) + " · " + number(value) + "건";
+        bar.title = caption;
+        bar.setAttribute("aria-label", caption);
+        bar.onclick = () => {
+          $("interval").textContent = caption;
+        };
+        const fill = add(bar, "i");
+        fill.style.height = value ? "max(3px," + (100 * value) / max + "%)" : "0";
+        if (i % Math.ceil(bins.length / (innerWidth < 500 ? 4 : 7)) === 0) add(bar, "small", label(time));
+      });
+    }
+    function selectPeriod(value) {
+      days = value;
+      for (const button of $("range").children)
+        button.setAttribute("aria-pressed", Number(button.value) === days);
+      const first = new Date(Math.min(now, events.at(-1)?.[0] ?? now));
+      const start = days ? now - days * day : first.setHours(0, 0, 0, 0);
+      period = events.filter(([time]) => time >= start && time <= now);
+      const counts = new Map();
+      let delivered = 0;
+      for (const [, , , ids] of period) {
+        delivered += ids.length;
+        for (const id of ids) counts.set(id, (counts.get(id) || 0) + 1);
+      }
+      const metrics = $("metrics");
+      metrics.replaceChildren();
+      const hooks = period.filter((row) => isHook(row[2])).length;
+      const unknown = period.some((row) => row[2] === "UNKNOWN");
+      $("note").hidden = !unknown;
+      for (const [title, n] of [
+        ["지침 제공", delivered],
+        ["지침 ID 종류", counts.size],
+        ["세션", new Set(period.map((row) => row[1])).size],
+        ["확인된 훅 요청", unknown && !hooks ? "—" : hooks],
+      ]) {
+        add(add(metrics, "div", title, "metric"), "strong", number(n));
+      }
+      chart(start);
+      const ranking = $("ranking");
+      ranking.replaceChildren();
+      const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      if (!top.length) add(ranking, "div", "제공한 지침이 없습니다.", "empty");
+      for (const [id, n] of top) {
+        const button = add(ranking, "button", "", "rank");
+        add(button, "span", id);
+        add(button, "b", number(n));
+        button.title = id;
+        button.style.setProperty("--share", (100 * n) / top[0][1] + "%");
+        button.onclick = () => {
+          $("query").value = id;
+          $("source").value = "";
+          filter(true);
+          document.querySelector(".logs").scrollIntoView();
+        };
+      }
+      filter();
+    }
+    function filter(exact = false) {
+      const q = $("query").value.trim().toLowerCase();
+      const src = $("source").value;
+      matches = period.filter(([, session, origin, ids]) => {
+        if (src && !(src === "hook" ? isHook(origin) : origin === src)) return false;
+        if (exact) return ids.includes($("query").value);
+        return session.toLowerCase().includes(q) || ids.some((id) => id.toLowerCase().includes(q));
+      });
+      $("count").textContent = number(matches.length) + "건";
+      $("rows").replaceChildren();
+      if (!matches.length) add($("rows"), "div", "조건에 맞는 요청이 없습니다.", "empty");
+      shown = 0;
+      more();
+    }
+    function more() {
+      for (const [time, session, origin, ids] of matches.slice(shown, shown + 40)) {
+        const row = add($("rows"), "div", "", "entry");
+        add(row, "time", stamp(time)).title = new Date(time).toLocaleString();
+        add(row, "span", names[origin], "badge");
+        add(row, "span", session, "muted");
+        add(row, "span", ids.length + "건");
+        const list = add(row, "div", "", "ids");
+        const q = $("query").value.trim().toLowerCase();
+        const ordered = q
+          ? [...ids].sort((a, b) => Number(b.toLowerCase().includes(q)) - Number(a.toLowerCase().includes(q)))
+          : ids;
+        if (!ids.length) add(list, "span", "새 지침 없음", "muted");
+        for (const id of ordered.slice(0, 2)) add(list, "div", id);
+        if (ids.length > 2) {
+          const detail = add(list, "details");
+          const summary = add(detail, "summary", "나머지 " + (ids.length - 2) + "개 보기");
+          detail.ontoggle = () => {
+            summary.textContent = detail.open ? "접기" : "나머지 " + (ids.length - 2) + "개 보기";
+          };
+          for (const id of ordered.slice(2)) add(detail, "div", id);
+        }
+        shown++;
+      }
+      $("more").hidden = shown >= matches.length;
+    }
+    for (const button of $("range").children) button.onclick = () => selectPeriod(Number(button.value));
+    $("query").oninput = $("source").onchange = () => filter();
+    $("reset").onclick = () => {
+      $("query").value = $("source").value = "";
+      filter();
+    };
+    $("more").onclick = more;
+    selectPeriod(0);
+  </script>
+</html>
