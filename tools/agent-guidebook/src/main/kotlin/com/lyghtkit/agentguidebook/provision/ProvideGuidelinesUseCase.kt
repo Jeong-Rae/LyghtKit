@@ -35,7 +35,14 @@ internal constructor(
           if (observation != null) Timing.measure("snapshot") { observation.matched(evidence) }
         }
     val matchedGuidelines = guidelineSearchService(searchRequest)
-    val provided = recordNew(request.sessionId, matchedGuidelines)
+    val at = clock.instant()
+    val provided = recordNew(request.sessionId, matchedGuidelines, at)
+    provisionRepository.recordActivity(
+        request.sessionId,
+        request.origin,
+        at,
+        provided.map { it.id },
+    )
     if (observation != null) Timing.measure("observation") { observation.save(provided) }
     return provided
   }
@@ -43,6 +50,7 @@ internal constructor(
   private fun recordNew(
       sessionId: SessionId,
       matchedGuidelines: List<MatchedGuideline>,
+      providedAt: java.time.Instant,
   ): List<MatchedGuideline> {
     if (matchedGuidelines.isEmpty()) {
       return emptyList()
@@ -55,7 +63,6 @@ internal constructor(
       return emptyList()
     }
 
-    val providedAt = clock.instant()
     val provisions = newGuidelines.map { guideline ->
       Provision(sessionId, guideline.id, providedAt)
     }

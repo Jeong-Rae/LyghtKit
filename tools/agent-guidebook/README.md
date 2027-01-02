@@ -118,6 +118,22 @@ tools/agent-guidebook/bin/inspect-db.sh guidelines "$db"
 tools/agent-guidebook/bin/inspect-db.sh schema "$db"
 ```
 
+## 대시보드에서 사용 이력 확인
+
+Python 3.11 이상이 필요합니다. LyghtKit 루트에서 실행한 뒤 브라우저에서 출력된 주소를 엽니다. 새로고침하면 최신 이력을 읽습니다.
+
+```sh
+python3 tools/agent-guidebook/bin/dashboard.py
+```
+
+[자주 제공한 지침]에서 ID를 선택하면 해당 요청만 표시합니다. [훅 전체]로 필터링하면 PostToolUse 훅에서 처리한 Bash와 apply_patch 요청을 볼 수 있습니다. 새 지침이 없었던 요청도 포함합니다. 검색 전에 건너뛴 훅과 실패한 요청은 제외합니다. 서버 업데이트 전에 저장한 기록은 [미분류]로 표시합니다.
+
+모바일에서는 아래 명령으로 새 파일을 만든 뒤 기기로 옮겨 브라우저에서 엽니다. 파일에는 생성 시점까지 모든 저장소의 제공 시각과 지침 ID, 세션 별칭, 호출 경로가 들어 있습니다. 이력을 볼 권한이 있는 사람에게만 공유합니다.
+
+```sh
+python3 tools/agent-guidebook/bin/dashboard.py --export guidebook.html
+```
+
 ## HTTP로 지침 검색
 
 신뢰하는 Git 저장소 한 곳에서만 사용합니다. 루트의 `.git`이 파일이면 시작할 수 없습니다. 신뢰할 수 없는 사용자가 경로를 바꿀 수 있는 저장소에서는 실행하지 않습니다. 서버는 `127.0.0.1`에서만 요청을 받습니다. 포트를 외부로 전달하지 않습니다. Codex 훅은 별도 Unix 소켓 서버가 필요합니다.

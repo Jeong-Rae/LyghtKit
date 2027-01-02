@@ -11,6 +11,11 @@ internal class ProvisionEndpoint(
 ) {
   operator fun invoke(input: ProvisionInput) =
       provide(
-          ProvisionRequest(SessionId(input.sessionId), project.root, project.resolve(input.files))
+          ProvisionRequest(
+              SessionId(input.sessionId),
+              project.root,
+              project.resolve(input.files),
+              Origin.HTTP,
+          )
       )
 }

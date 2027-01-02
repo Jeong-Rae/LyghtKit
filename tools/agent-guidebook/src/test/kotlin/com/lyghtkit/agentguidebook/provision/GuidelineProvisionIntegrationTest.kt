@@ -85,6 +85,14 @@ class GuidelineProvisionIntegrationTest :
 
             firstResult.map { it.id.value } shouldBe listOf("service-rule")
             afterRestart shouldBe emptyList()
+            DriverManager.getConnection("jdbc:sqlite:$databasePath").use { db ->
+              db.createStatement()
+                  .executeQuery("SELECT guideline_ids FROM guidebook_activity ORDER BY rowid")
+                  .use { result ->
+                    generateSequence { if (result.next()) result.getString(1) else null }
+                        .toList() shouldBe listOf("""["service-rule"]""", "[]")
+                  }
+            }
             rows(databasePath, "session-a") shouldHaveSize 1
           }
         }
